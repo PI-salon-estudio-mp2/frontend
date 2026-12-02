@@ -17,9 +17,11 @@ const estiloAviso = { '--duracion-aviso': `${DURACION_AVISO_MS}ms` } as CSSPrope
 interface AvisoExitoSalaProps {
   aviso?: { titulo: string; mensaje: string };
   version?: number;
+  /** Solo visual: el lector de pantalla ya lo anuncia otra región (por ejemplo, entradas y salidas de la sala). */
+  silencioso?: boolean;
 }
 
-export function AvisoExitoSala({ aviso, version = 0 }: AvisoExitoSalaProps) {
+export function AvisoExitoSala({ aviso, version = 0, silencioso = false }: AvisoExitoSalaProps) {
   const titulo = aviso?.titulo;
   const [versionOculta, setVersionOculta] = useState<number>();
 
@@ -30,7 +32,7 @@ export function AvisoExitoSala({ aviso, version = 0 }: AvisoExitoSalaProps) {
   }, [titulo, version]);
 
   return (
-    <div role="status" aria-atomic="true">
+    <div {...(silencioso ? { 'aria-hidden': true } : { role: 'status', 'aria-atomic': true })}>
       {aviso && versionOculta !== version && (
         <div
           key={version}
