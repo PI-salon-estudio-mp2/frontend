@@ -35,6 +35,11 @@ vi.mock('../src/features/tiempo-real/useSalaEnVivo', () => ({
 }));
 
 const sala = { id: 'AZA-04K', nombre: 'Álgebra', rol: 'administrador' };
+
+/** US-12 · Al entrar, la sala primero pide elegir cómo entrar al video (prototipo D-01); el chat y los datos aparecen después. */
+async function entrarSoloConChat() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Entrar solo con el chat' }));
+}
 const pedir = vi.fn<(url: string, opciones: RequestInit) => Promise<Response>>();
 
 function respuesta(data: unknown, status = 200) {
@@ -125,6 +130,7 @@ it('mantiene la solicitud al reintentar y abre el interior como administrador al
   const confirmacion = within(avisoCreada!);
   expect(confirmacion.getByText('Sala creada')).toBeTruthy();
   expect(confirmacion.getByText('Comparte el ID para que tu grupo pueda entrar.')).toBeTruthy();
+  await entrarSoloConChat();
   expect(screen.getByText('Administrador')).toBeTruthy();
   expect(screen.getByText(sala.id, { selector: '.select-all' })).toBeTruthy();
   // El interior ya no consulta la API: los datos llegan por Socket.IO (room:join).
@@ -167,6 +173,7 @@ it('dentro de la sala, «Copiar ID» confirma con el mismo aviso que en Mis sala
   Object.defineProperty(portapapeles, 'clipboard', { value: { writeText: escribir } });
   vi.stubGlobal('navigator', portapapeles);
   montar(rutaSala(sala.id));
+  await entrarSoloConChat();
 
   const boton = await screen.findByRole('button', { name: 'Copiar ID de Álgebra' });
   fireEvent.click(boton);
@@ -232,6 +239,7 @@ it('«Editar nombre» abierto desde la sala vuelve a la sala al cancelar y al gu
   fireEvent.click(screen.getByRole('button', { name: 'Guardar nombre' }));
   const confirmacion = within((await screen.findByText('Nombre actualizado')).closest<HTMLElement>('[role="status"]')!);
   expect(confirmacion.getByText('La sala ahora se llama «Álgebra lineal».')).toBeTruthy();
+  await entrarSoloConChat();
   expect(screen.getByRole('heading', { name: 'Datos de la sala' })).toBeTruthy(); // estamos dentro de la sala
   expect(screen.queryByRole('textbox', { name: /Nombre de la sala/ })).toBeNull();
 });
