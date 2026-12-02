@@ -25,6 +25,11 @@ const PATHS = {
   compass: 'M12 21a9 9 0 100-18 9 9 0 000 18zm3.5-12.5l-2 5-5 2 2-5z',
   clock: 'M12 21a9 9 0 100-18 9 9 0 000 18zm0-13v4l3 2',
   tool: 'M14.7 6.3a4 4 0 00-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 005.4-5.4l-2.5 2.5-2.8-.7-.7-2.8z',
+  // Sprint 4 · video
+  mic: 'M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM5 11a7 7 0 0014 0M12 18v3',
+  micOff: 'M15 9.34V6a3 3 0 00-5.68-1.34M9 9v3a3 3 0 005.12 2.12M19 11a7 7 0 01-1.2 3.93M5 11a7 7 0 0011.2 5.6M12 18v3M3 3l18 18',
+  videoOff: 'M15 10l5-3v10l-1.5-.9M15 13.5V18H6M4 6v12M10.5 6H15v4M3 3l18 18',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
 } as const;
 
 export type IconName = keyof typeof PATHS;
