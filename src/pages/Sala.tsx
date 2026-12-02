@@ -15,6 +15,8 @@ import { EliminarSala } from '../features/salas/EliminarSala';
 import { mensajeDeError, normalizarIdSala, type SalaEnVivo } from '../features/tiempo-real/contrato';
 import { EstadoConexion } from '../features/tiempo-real/EstadoConexion';
 import { useSalaEnVivo } from '../features/tiempo-real/useSalaEnVivo';
+import { SalaVideo } from '../features/video/SalaVideo';
+import { useLlamada } from '../features/video/useLlamada';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { RUTAS, rutaEditarSala } from '../routes/rutas';
 
@@ -28,10 +30,14 @@ export function Sala() {
 
 /**
  * Interior de la sala: se entra validando el ID en el servidor de tiempo real (US-08) y
- * tiene tres zonas: chat (US-10/US-11), participantes conectados y datos de la sala.
+ * tiene cuatro zonas: video (US-09/US-12), chat (US-10/US-11), participantes y datos de la sala.
  */
 function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
-  const { estado, mensajes, presentes, conexion, enviar, reintentar, reconectar, anteriores, cargarAnteriores } = useSalaEnVivo(id);
+  const { estado, mensajes, presentes, conexion, enviar, reintentar, reconectar, anteriores, cargarAnteriores, sesion } = useSalaEnVivo(id);
+  const llamada = useLlamada(id, sesion);
+  const yo = presentes.find((u) => u.uid === miUid) ?? { username: '', avatar: '' };
+  // Hasta que elige cómo entrar al video solo se ve ese paso (prototipo D-01 a D-03).
+  const eligiendo = !llamada.dentro;
   const anuncios = useAnunciosSala(mensajes, presentes, miUid, estado.fase === 'lista');
   const { state } = useLocation();
   const navigate = useNavigate();
@@ -66,9 +72,10 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
           />
         </>
       )}
-      {/* En celular «Salir de la sala» va en la barra fija de arriba (#35). */}
+      {/* En celular «Salir de la sala» va en la barra fija de arriba (#35).
+          Al salir se cierran las conexiones y se apagan la cámara y el micrófono (US-12). */}
       <span className="hidden lg:contents">
-        <ButtonLink variant="secondary" to={RUTAS.panel}>
+        <ButtonLink variant="secondary" to={RUTAS.panel} state={{ salioDeSala: titulo }}>
           <Icon name="arrowLeft" />
           Salir de la sala
         </ButtonLink>
@@ -80,7 +87,7 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
     <div className="mx-auto max-w-6xl px-4 pb-10 sm:px-6 lg:py-14">
       {/* Celular: «Salir de la sala» siempre a la vista, fijo debajo del encabezado al hacer scroll (#35). */}
       <div className="sticky top-16 z-20 -mx-4 mb-4 border-b border-line bg-canvas/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:hidden">
-        <ButtonLink variant="secondary" size="sm" to={RUTAS.panel}>
+        <ButtonLink variant="secondary" size="sm" to={RUTAS.panel} state={{ salioDeSala: titulo }}>
           <Icon name="arrowLeft" />
           Salir de la sala
         </ButtonLink>
@@ -140,6 +147,10 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
       </div>
 
       {estado.fase === 'lista' && (
+        <SalaVideo llamada={llamada} yo={yo} sala={{ id, nombre: titulo }} />
+      )}
+
+      {estado.fase === 'lista' && !eligiendo && (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <Chat
             mensajes={mensajes}

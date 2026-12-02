@@ -1,13 +1,15 @@
 import { createContext, useContext } from 'react';
 import type { Socket } from 'socket.io-client';
 import type { ErrorTiempoReal, EventosCliente, EventosServidor, Respuesta, SalaUnida } from './contrato';
+import type { EventosClienteVideo, EventosServidorVideo } from '../video/contratoVideo';
 
 /*
  * Contexto y tipos de la conexión en tiempo real, separados del proveedor para que los
  * componentes que solo lo consultan (por ejemplo, EliminarSala) no carguen Firebase.
  */
 
-export type SocketApp = Socket<EventosServidor, EventosCliente>;
+/** Chat y salas (Sprint 3) más la señalización de video (Sprint 4 · docs/video-webrtc.md). */
+export type SocketApp = Socket<EventosServidor & EventosServidorVideo, EventosCliente & EventosClienteVideo>;
 
 /**
  * conectando: primer intento (Render puede tardar ~1 min en despertar).

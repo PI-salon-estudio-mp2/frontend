@@ -50,13 +50,15 @@ function PanelSalas({ saludo }: { saludo: string }) {
   // US-07 · Llegan desde el interior de la sala: el anfitrión la eliminó, o la eliminaron con nosotros dentro.
   const [salaEliminada] = useState(() => textoDelEstado(location.state, 'salaEliminada'));
   const [salaCerrada] = useState(() => textoDelEstado(location.state, 'salaCerradaPorAnfitrion'));
+  // US-12 · Llega al pulsar «Salir de la sala»: la cámara y el micrófono ya se apagaron.
+  const [salaSalida] = useState(() => textoDelEstado(location.state, 'salioDeSala'));
   const limpiado = useRef(false);
   useEffect(() => {
-    if ((mostrarBienvenida || salaRenombrada || salaEliminada || salaCerrada) && !limpiado.current) {
+    if ((mostrarBienvenida || salaRenombrada || salaEliminada || salaCerrada || salaSalida) && !limpiado.current) {
       limpiado.current = true;
       navigate(location.pathname, { replace: true, state: null });
     }
-  }, [mostrarBienvenida, salaRenombrada, salaEliminada, salaCerrada, navigate, location.pathname]);
+  }, [mostrarBienvenida, salaRenombrada, salaEliminada, salaCerrada, salaSalida, navigate, location.pathname]);
 
   // Las salas eliminadas desde el panel desaparecen de inmediato, sin volver a cargar la lista.
   const [eliminadas, setEliminadas] = useState<{ ids: string[]; ultima?: string; version: number }>({ ids: [], version: 0 });
@@ -98,7 +100,10 @@ function PanelSalas({ saludo }: { saludo: string }) {
         aviso={copia.id ? avisoIdCopiado(copia.id) : nombreEliminada ? {
           titulo: 'Sala eliminada',
           mensaje: `Se eliminó «${nombreEliminada}» con todos sus mensajes.`,
-        } : salaRenombrada ? avisoNombreActualizado(salaRenombrada) : undefined}
+        } : salaRenombrada ? avisoNombreActualizado(salaRenombrada) : salaSalida ? {
+          titulo: 'Saliste de la sala',
+          mensaje: `Saliste de «${salaSalida}». Tu cámara y tu micrófono se apagaron.`,
+        } : undefined}
         version={copia.version + eliminadas.version}
       />
 
