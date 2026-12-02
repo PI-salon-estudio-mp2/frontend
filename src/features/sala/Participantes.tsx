@@ -1,15 +1,19 @@
 import { useId } from 'react';
+import { Icon } from '../../components/ui/Icon';
 import { Avatar } from '../auth/Avatar';
 import type { UsuarioConectado } from '../tiempo-real/contrato';
+import type { EstadoMedios } from '../video/contratoVideo';
 
 interface ParticipantesProps {
   presentes: UsuarioConectado[];
   miUid: string;
   anfitrionUid: string;
+  /** US-09 · Cámara y micrófono de quienes están en el video (por uid). */
+  medios?: Map<string, EstadoMedios>;
 }
 
 /** Lista de quienes están conectados ahora en la sala (US-10). El anfitrión y «tú» van primero. */
-export function Participantes({ presentes, miUid, anfitrionUid }: ParticipantesProps) {
+export function Participantes({ presentes, miUid, anfitrionUid, medios }: ParticipantesProps) {
   const idTitulo = useId();
   const ordenados = [...presentes].sort((a, b) => {
     const peso = (u: UsuarioConectado) => (u.uid === anfitrionUid ? 0 : u.uid === miUid ? 1 : 2);
@@ -32,6 +36,7 @@ export function Participantes({ presentes, miUid, anfitrionUid }: ParticipantesP
                 @{u.username}
                 {u.uid === miUid && <span className="font-normal text-muted"> (tú)</span>}
               </span>
+              <EstadoMediosParticipante medios={medios?.get(u.uid)} />
               {u.uid === anfitrionUid && (
                 <span className="ml-auto shrink-0 rounded-full bg-primary-50 px-2 py-0.5 text-xs font-bold text-primary-700 ring-1 ring-primary-200">
                   Anfitrión
@@ -43,5 +48,19 @@ export function Participantes({ presentes, miUid, anfitrionUid }: ParticipantesP
         </ul>
       )}
     </section>
+  );
+}
+
+/** Íconos de micrófono y cámara apagados (con texto para el lector de pantalla). */
+function EstadoMediosParticipante({ medios }: { medios?: EstadoMedios }) {
+  if (!medios || (medios.camara && medios.microfono)) return null;
+  return (
+    <span className="flex shrink-0 items-center gap-1 text-muted">
+      {!medios.microfono && <Icon name="micOff" className="size-4" />}
+      {!medios.camara && <Icon name="videoOff" className="size-4" />}
+      <span className="sr-only">
+        {[!medios.microfono && ', micrófono apagado', !medios.camara && ', cámara apagada'].filter(Boolean).join('')}
+      </span>
+    </span>
   );
 }
