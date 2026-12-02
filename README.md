@@ -293,6 +293,25 @@ de recortar espacios en los extremos. `solicitudId` es un UUID v4 que el formula
 crear con el mismo nombre. El backend debe desplegar estos endpoints para que se guarden en Firestore.
 La API simulada conserva las salas en memoria hasta que se reinicia el proceso.
 
+### Video de la sala (Sprint 4 · US-09 y US-12)
+
+El video usa WebRTC con **simple-peer** en malla: cada navegador se conecta con cada uno de los demás
+y el servidor de tiempo real solo reenvía la señalización. El contrato de eventos (`rtc:config`,
+`rtc:join`, `rtc:signal`, `media:state`, `rtc:leave`, `rtc:peer-joined` y `rtc:peer-left`) está en
+[docs/video-webrtc.md](docs/video-webrtc.md). El código está en `src/features/video/`:
+
+| Archivo | Qué hace |
+| --- | --- |
+| `medios.ts` | Pide cámara y micrófono; si falta uno entra con el otro y explica el permiso negado. |
+| `gestorLlamada.ts` | Malla de conexiones P2P (sin React): entra, responde, reintenta y cierra conexiones. |
+| `useLlamada.ts` | Estado de la llamada para la pantalla; al salir de la sala apaga cámara y micrófono. |
+| `SalaVideo.tsx` | «Antes de entrar», «Esperando tu permiso», permiso negado, solo con el chat y la llamada. |
+| `CuadriculaVideo.tsx` y `cuadricula.ts` | Cuadrícula que se acomoda a 1, 2, 3–4, 5–9 y 10 o más personas (US-09). |
+| `RecuadroVideo.tsx` | Recuadro de cada persona: video o avatar, nombre, micrófono apagado, conectando o «Reintentar». |
+
+No hay variables de entorno nuevas: los servidores STUN y TURN los envía el servidor de tiempo real
+(`rtc:config`), así las credenciales del TURN nunca quedan en el frontend.
+
 ## Estados de las pantallas
 
 | Estado    | Qué ve el usuario                                                                                      |

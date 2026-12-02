@@ -5,9 +5,11 @@ import { Card } from '../../components/ui/Card';
 import { Icon } from '../../components/ui/Icon';
 import { Spinner } from '../../components/ui/Spinner';
 import { Avatar } from '../auth/Avatar';
+import { AvisoExitoSala } from '../salas/AvisoExitoSala';
 import { mensajeDeError } from '../tiempo-real/contrato';
 import { CuadriculaVideo } from './CuadriculaVideo';
 import { TEXTOS_SIN_MEDIOS } from './medios';
+import { useAvisosLlamada } from './useAvisosLlamada';
 import type { useLlamada } from './useLlamada';
 
 export type Llamada = ReturnType<typeof useLlamada>;
@@ -17,6 +19,8 @@ interface SalaVideoProps {
   /** Mi nombre de usuario y avatar (de la presencia de la sala). */
   yo: { username: string; avatar: string };
   sala: { id: string; nombre: string };
+  /** Muestra el aviso «ID copiado» de la sala (null si falló). */
+  notificarCopia?: (id: string | null) => void;
 }
 
 const iniciales = (username: string) => username.slice(0, 2).toUpperCase() || '?';
@@ -37,7 +41,7 @@ function useFocoAlCambiar(clave: string) {
  * micrófono; si el navegador los bloquea explica cómo habilitarlos, y siempre se puede seguir solo
  * con el chat. Ya dentro, muestra la cuadrícula (US-09) y los controles.
  */
-export function SalaVideo({ llamada, yo, sala }: SalaVideoProps) {
+export function SalaVideo({ llamada, yo, sala, notificarCopia }: SalaVideoProps) {
   const { fase } = llamada;
   const titulo = useFocoAlCambiar(fase.fase);
   const miAvatar = <Avatar id={yo.avatar} iniciales={iniciales(yo.username)} className="size-20 text-2xl" />;
@@ -59,7 +63,7 @@ export function SalaVideo({ llamada, yo, sala }: SalaVideoProps) {
   }
 
   return (
-    <EnLlamada llamada={llamada} yo={yo} sala={sala} miAvatar={miAvatar} titulo={titulo} />
+    <EnLlamada llamada={llamada} yo={yo} sala={sala} notificarCopia={notificarCopia} miAvatar={miAvatar} titulo={titulo} />
   );
 }
 
@@ -151,11 +155,12 @@ function SinMedios({ llamada, titulo, motivo }: PanelProps & { motivo: keyof typ
   );
 }
 
-function EnLlamada({ llamada, yo, sala, miAvatar, titulo }: SalaVideoProps & PanelProps & { miAvatar: ReactNode }) {
+function EnLlamada({ llamada, yo, sala, notificarCopia, miAvatar, titulo }: SalaVideoProps & PanelProps & { miAvatar: ReactNode }) {
   const { fase, medios, participantes } = llamada;
   const idTitulo = useId();
   const total = participantes.length + 1;
   const soloChat = !medios.stream;
+  const avisos = useAvisosLlamada(participantes, fase.fase === 'en-llamada');
 
   return (
     <section aria-labelledby={idTitulo} className="mb-6 rounded-card border border-line bg-surface p-5 shadow-[0_1px_2px_rgba(27,31,59,0.06),0_8px_24px_-12px_rgba(27,31,59,0.12)]">
@@ -189,7 +194,7 @@ function EnLlamada({ llamada, yo, sala, miAvatar, titulo }: SalaVideoProps & Pan
       )}
 
       {fase.fase !== 'error' && (
-        <CuadriculaVideo llamada={llamada} yo={yo} sala={sala} miAvatar={miAvatar} />
+        <CuadriculaVideo llamada={llamada} yo={yo} sala={sala} miAvatar={miAvatar} notificarCopia={notificarCopia} />
       )}
 
       <div className="mt-4 flex flex-wrap justify-center gap-3">
@@ -202,6 +207,7 @@ function EnLlamada({ llamada, yo, sala, miAvatar, titulo }: SalaVideoProps & Pan
           {medios.camara ? 'Apagar cámara' : 'Encender cámara'}
         </Button>
       </div>
+      <AvisoExitoSala aviso={avisos.aviso} version={avisos.version} silencioso />
       <p role="status" className="sr-only">
         {medios.stream ? `${medios.microfono ? 'Micrófono activado' : 'Micrófono silenciado'}. ${medios.camara ? 'Cámara encendida' : 'Cámara apagada'}.` : ''}
       </p>
