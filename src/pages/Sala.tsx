@@ -38,6 +38,9 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
   const yo = presentes.find((u) => u.uid === miUid) ?? { username: '', avatar: '' };
   // Hasta que elige cómo entrar al video solo se ve ese paso (prototipo D-01 a D-03).
   const eligiendo = !llamada.dentro;
+  // US-09 · Cámara y micrófono de cada uno en la lista de participantes.
+  const mediosPorUid = new Map(llamada.participantes.map((p) => [p.uid, { camara: p.camara, microfono: p.microfono }]));
+  if (llamada.dentro) mediosPorUid.set(miUid, { camara: llamada.medios.camara, microfono: llamada.medios.microfono });
   const anuncios = useAnunciosSala(mensajes, presentes, miUid, estado.fase === 'lista');
   const { state } = useLocation();
   const navigate = useNavigate();
@@ -147,7 +150,7 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
       </div>
 
       {estado.fase === 'lista' && (
-        <SalaVideo llamada={llamada} yo={yo} sala={{ id, nombre: titulo }} />
+        <SalaVideo llamada={llamada} yo={yo} sala={{ id, nombre: titulo }} notificarCopia={notificarCopia} />
       )}
 
       {estado.fase === 'lista' && !eligiendo && (
@@ -161,7 +164,7 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
             onCargarAnteriores={() => void cargarAnteriores()}
           />
           <aside aria-label="Información de la sala" className="space-y-6">
-            <Participantes presentes={presentes} miUid={miUid} anfitrionUid={estado.sala.anfitrionUid} />
+            <Participantes presentes={presentes} miUid={miUid} anfitrionUid={estado.sala.anfitrionUid} medios={mediosPorUid} />
             <DatosSala sala={estado.sala} notificarCopia={notificarCopia} />
           </aside>
         </div>
