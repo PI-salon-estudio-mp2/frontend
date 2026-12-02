@@ -1,0 +1,233 @@
+import { describe, expect, it } from 'vitest';
+import { ICE_RESPALDO, leerIceServers, leerSenal } from '../src/features/video/contratoVideo';
+import { GestorLlamada, type CanalVideo, type ParticipanteVideo } from '../src/features/video/gestorLlamada';
+import { motivoDelError, obtenerMedios } from '../src/features/video/medios';
+
+// ---------- Dobles de prueba: canal (socket) y peers de simple-peer ----------
+
+type Fn = (...args: unknown[]) => void;
+
+class PeerFalso {
+  handlers = new Map<string, Fn[]>();
+  recibidas: unknown[] = [];
+  destroyed = false;
+  constructor(public opciones: { initiator?: boolean; stream?: unknown }) {}
+  on(evento: string, fn: Fn) {
+    this.handlers.set(evento, [...(this.handlers.get(evento) ?? []), fn]);
+    return this;
+  }
+  emitir(evento: string, ...args: unknown[]) {
+    (this.handlers.get(evento) ?? []).forEach((fn) => fn(...args));
+  }
+  signal(d: unknown) { this.recibidas.push(d); }
+  destroy() {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.emitir('close');
+  }
+}
+
+function montar(respuestaJoin: unknown = { ok: true, data: { peers: [] } }, esperaMs = 1_000) {
+  const enviados: { evento: string; datos: Record<string, unknown> }[] = [];
+  const oyentes = new Map<string, (d: unknown) => void>();
+  const peers: PeerFalso[] = [];
+  let ultimos: ParticipanteVideo[] = [];
+  let n = 0;
+  const canal: CanalVideo = {
+    pedir: async (evento, datos) => {
+      enviados.push({ evento, datos: datos as Record<string, unknown> });
+      return respuestaJoin as never;
+    },
+    enviar: (evento, datos) => { enviados.push({ evento, datos: datos as Record<string, unknown> }); },
+    escuchar: (evento, fn) => {
+      oyentes.set(evento, fn);
+      return () => oyentes.delete(evento);
+    },
+  };
+  const gestor = new GestorLlamada({
+    canal,
+    roomId: 'K7P2QX9M',
+    crearPeer: (opciones) => {
+      const p = new PeerFalso(opciones);
+      peers.push(p);
+      return p as never;
+    },
+    iceServers: ICE_RESPALDO,
+    streamLocal: null,
+    medios: { camara: true, microfono: true },
+    alCambiar: (lista) => { ultimos = lista; },
+    esperaMs,
+    generarId: () => `c${++n}`,
+  });
+  const servidor = (evento: string, dato: unknown) => oyentes.get(evento)?.(dato);
+  return { gestor, enviados, oyentes, peers, servidor, lista: () => ultimos };
+}
+
+const peer = (peerId: string, extra = {}) => ({ peerId, uid: `uid-${peerId}`, username: peerId, avatar: 'azul', camara: true, microfono: true, ...extra });
+const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- Malla P2P (TS-03 · US-12) ----------
+
+describe('Gestor de la llamada', () => {
+  it('al entrar, es el iniciador con cada peer que ya estaba y envía su señal solo a ese peer', async () => {
+    const m = montar({ ok: true, data: { peers: [peer('B'), peer('C')] } });
+    const r = await m.gestor.entrar();
+    expect(r.ok).toBe(true);
+    expect(m.enviados[0]).toEqual({ evento: 'rtc:join', datos: { roomId: 'K7P2QX9M', camara: true, microfono: true } });
+    expect(m.peers).toHaveLength(2);
+    expect(m.peers.every((p) => p.opciones.initiator === true)).toBe(true);
+    expect(m.lista().map((p) => [p.peerId, p.estado])).toEqual([['B', 'conectando'], ['C', 'conectando']]);
+
+    m.peers[0].emitir('signal', { type: 'offer', sdp: 'x' });
+    expect(m.enviados.at(-1)).toEqual({
+      evento: 'rtc:signal',
+      datos: { roomId: 'K7P2QX9M', to: 'B', signal: { c: 'c1', d: { type: 'offer', sdp: 'x' } } },
+    });
+    m.gestor.salir();
+  });
+
+  it('cuando la conexión queda lista muestra el video del otro', async () => {
+    const m = montar({ ok: true, data: { peers: [peer('B')] } });
+    await m.gestor.entrar();
+    const stream = { id: 'stream-B' };
+    m.peers[0].emitir('stream', stream);
+    m.peers[0].emitir('connect');
+    expect(m.lista()[0]).toMatchObject({ peerId: 'B', estado: 'conectado', stream });
+    m.gestor.salir();
+  });
+
+  it('si entra alguien, espera su oferta y le responde (no inicia él)', async () => {
+    const m = montar();
+    await m.gestor.entrar();
+    m.servidor('rtc:peer-joined', peer('D', { camara: false }));
+    expect(m.lista()).toEqual([expect.objectContaining({ peerId: 'D', estado: 'conectando', camara: false })]);
+    expect(m.peers).toHaveLength(0);
+
+    // Un candidato suelto de una conexión que todavía no existe se ignora.
+    m.servidor('rtc:signal', { from: 'D', signal: { c: 'x9', d: { candidate: {} } } });
+    expect(m.peers).toHaveLength(0);
+
+    m.servidor('rtc:signal', { from: 'D', signal: { c: 'x9', d: { type: 'offer', sdp: 'o' } } });
+    expect(m.peers).toHaveLength(1);
+    expect(m.peers[0].opciones.initiator).toBe(false);
+    expect(m.peers[0].recibidas).toEqual([{ type: 'offer', sdp: 'o' }]);
+
+    m.servidor('rtc:signal', { from: 'D', signal: { c: 'x9', d: { candidate: { c: 1 } } } });
+    expect(m.peers[0].recibidas).toHaveLength(2);
+    m.gestor.salir();
+  });
+
+  it('al salir alguien se cierra su conexión y deja de verse', async () => {
+    const m = montar({ ok: true, data: { peers: [peer('B'), peer('C')] } });
+    await m.gestor.entrar();
+    m.servidor('rtc:peer-left', { peerId: 'B', uid: 'uid-B' });
+    expect(m.peers[0].destroyed).toBe(true);
+    expect(m.lista().map((p) => p.peerId)).toEqual(['C']);
+    m.gestor.salir();
+  });
+
+  it('sincroniza el estado de cámara y micrófono de los demás', async () => {
+    const m = montar({ ok: true, data: { peers: [peer('B')] } });
+    await m.gestor.entrar();
+    m.servidor('media:state', { peerId: 'B', uid: 'uid-B', camara: false, microfono: false });
+    expect(m.lista()[0]).toMatchObject({ camara: false, microfono: false });
+    m.gestor.actualizarMedios({ camara: false, microfono: true });
+    expect(m.enviados.at(-1)).toEqual({ evento: 'media:state', datos: { roomId: 'K7P2QX9M', camara: false, microfono: true } });
+    m.gestor.salir();
+  });
+
+  it('si no conecta a tiempo queda «fallida» y «Reintentar» abre una conexión nueva', async () => {
+    const m = montar({ ok: true, data: { peers: [peer('B')] } }, 30);
+    await m.gestor.entrar();
+    await esperar(60);
+    expect(m.lista()[0].estado).toBe('fallida');
+    expect(m.peers[0].destroyed).toBe(true);
+
+    m.gestor.reintentar('B');
+    expect(m.peers).toHaveLength(2);
+    expect(m.peers[1].opciones.initiator).toBe(true);
+    expect(m.lista()[0].estado).toBe('conectando');
+    // Las señales de la conexión vieja (c1) ya no se aplican a la nueva (c2).
+    m.servidor('rtc:signal', { from: 'B', signal: { c: 'c1', d: { type: 'answer' } } });
+    expect(m.peers[1].recibidas).toHaveLength(0);
+    m.servidor('rtc:signal', { from: 'B', signal: { c: 'c2', d: { type: 'answer' } } });
+    expect(m.peers[1].recibidas).toEqual([{ type: 'answer' }]);
+    m.gestor.salir();
+  });
+
+  it('si la conexión se corta (error o close) el recuadro muestra el error', async () => {
+    const m = montar({ ok: true, data: { peers: [peer('B')] } });
+    await m.gestor.entrar();
+    m.peers[0].emitir('connect');
+    m.peers[0].emitir('error', new Error('Connection failed'));
+    expect(m.lista()[0].estado).toBe('fallida');
+    m.gestor.salir();
+  });
+
+  it('al salir avisa al servidor, cierra todo y deja de escuchar', async () => {
+    const m = montar({ ok: true, data: { peers: [peer('B'), peer('C')] } });
+    await m.gestor.entrar();
+    m.gestor.salir();
+    expect(m.enviados.at(-1)).toEqual({ evento: 'rtc:leave', datos: { roomId: 'K7P2QX9M' } });
+    expect(m.peers.every((p) => p.destroyed)).toBe(true);
+    expect(m.oyentes.size).toBe(0);
+    expect(m.lista()).toEqual([]);
+  });
+
+  it('si el servidor rechaza la entrada devuelve el error y no queda escuchando', async () => {
+    const m = montar({ ok: false, error: { code: 'NOT_IN_ROOM', message: 'Primero tienes que entrar a la sala.' } });
+    const r = await m.gestor.entrar();
+    expect(r).toEqual({ ok: false, error: { code: 'NOT_IN_ROOM', message: 'Primero tienes que entrar a la sala.' } });
+    expect(m.oyentes.size).toBe(0);
+  });
+});
+
+// ---------- Cámara y micrófono (US-12) ----------
+
+const fallo = (name: string) => Object.assign(new Error(name), { name });
+
+describe('Permisos de cámara y micrófono', () => {
+  it('con permiso entra con cámara y micrófono', async () => {
+    const stream = { id: 's' } as unknown as MediaStream;
+    const r = await obtenerMedios(async () => stream);
+    expect(r).toEqual({ ok: true, stream, camara: true, microfono: true });
+  });
+
+  it('si niega el permiso no vuelve a preguntar', async () => {
+    let veces = 0;
+    const r = await obtenerMedios(async () => { veces++; throw fallo('NotAllowedError'); });
+    expect(r).toEqual({ ok: false, motivo: 'denegado' });
+    expect(veces).toBe(1);
+  });
+
+  it('sin cámara entra solo con el micrófono', async () => {
+    const stream = { id: 'audio' } as unknown as MediaStream;
+    const r = await obtenerMedios(async (c) => {
+      if (c.video) throw fallo('NotFoundError');
+      return stream;
+    });
+    expect(r).toEqual({ ok: true, stream, camara: false, microfono: true });
+  });
+
+  it('sin cámara ni micrófono lo explica', async () => {
+    const r = await obtenerMedios(async () => { throw fallo('NotFoundError'); });
+    expect(r).toEqual({ ok: false, motivo: 'sin-dispositivos' });
+    expect(await obtenerMedios(null)).toEqual({ ok: false, motivo: 'no-soportado' });
+    expect(motivoDelError(fallo('NotReadableError'))).toBe('ocupado');
+  });
+});
+
+describe('Datos del servidor de video', () => {
+  it('usa un STUN público si el servidor no envía servidores ICE', () => {
+    expect(leerIceServers(null)).toEqual(ICE_RESPALDO);
+    expect(leerIceServers({ iceServers: [] })).toEqual(ICE_RESPALDO);
+    const turn = { urls: ['turn:relay1.expressturn.com:3478'], username: 'u', credential: 'p' };
+    expect(leerIceServers({ iceServers: [turn] })).toEqual([turn]);
+  });
+
+  it('descarta señales mal formadas', () => {
+    expect(leerSenal({ from: 'A', signal: { c: 'c1', d: { type: 'offer' } } })).toEqual({ from: 'A', signal: { c: 'c1', d: { type: 'offer' } } });
+    expect(leerSenal({ from: 'A', signal: { type: 'offer' } })).toBeNull();
+    expect(leerSenal({ signal: { c: 'c1', d: {} } })).toBeNull();
+  });
+});
