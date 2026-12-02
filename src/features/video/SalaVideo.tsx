@@ -1,0 +1,210 @@
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { Alert } from '../../components/ui/Alert';
+import { Button } from '../../components/ui/Button';
+import { Card } from '../../components/ui/Card';
+import { Icon } from '../../components/ui/Icon';
+import { Spinner } from '../../components/ui/Spinner';
+import { Avatar } from '../auth/Avatar';
+import { mensajeDeError } from '../tiempo-real/contrato';
+import { CuadriculaVideo } from './CuadriculaVideo';
+import { TEXTOS_SIN_MEDIOS } from './medios';
+import type { useLlamada } from './useLlamada';
+
+export type Llamada = ReturnType<typeof useLlamada>;
+
+interface SalaVideoProps {
+  llamada: Llamada;
+  /** Mi nombre de usuario y avatar (de la presencia de la sala). */
+  yo: { username: string; avatar: string };
+  sala: { id: string; nombre: string };
+}
+
+const iniciales = (username: string) => username.slice(0, 2).toUpperCase() || '?';
+
+/** Mueve el foco al título del panel cuando cambia (lo anuncia el lector de pantalla). */
+function useFocoAlCambiar(clave: string) {
+  const titulo = useRef<HTMLHeadingElement>(null);
+  const primera = useRef(true);
+  useEffect(() => {
+    if (primera.current) { primera.current = false; return; }
+    titulo.current?.focus();
+  }, [clave]);
+  return titulo;
+}
+
+/**
+ * US-12 · Sección «Video» de la sala. Antes de entrar explica para qué se usan la cámara y el
+ * micrófono; si el navegador los bloquea explica cómo habilitarlos, y siempre se puede seguir solo
+ * con el chat. Ya dentro, muestra la cuadrícula (US-09) y los controles.
+ */
+export function SalaVideo({ llamada, yo, sala }: SalaVideoProps) {
+  const { fase } = llamada;
+  const titulo = useFocoAlCambiar(fase.fase);
+  const miAvatar = <Avatar id={yo.avatar} iniciales={iniciales(yo.username)} className="size-20 text-2xl" />;
+
+  if (fase.fase === 'previa' || fase.fase === 'pidiendo' || fase.fase === 'sin-medios') {
+    const textoPropio = fase.fase === 'sin-medios' && fase.motivo === 'denegado'
+      ? 'Sin permiso para usar la cámara'
+      : 'Tu cámara todavía está apagada';
+    return (
+      <Card className="mb-6 grid items-center gap-6 p-5! sm:p-6! lg:grid-cols-2 lg:gap-10">
+        <RecuadroPrevio username={yo.username} texto={textoPropio} avatar={miAvatar} />
+        <div>
+          {fase.fase === 'previa' && <AntesDeEntrar llamada={llamada} titulo={titulo} />}
+          {fase.fase === 'pidiendo' && <EsperandoPermiso llamada={llamada} titulo={titulo} />}
+          {fase.fase === 'sin-medios' && <SinMedios llamada={llamada} titulo={titulo} motivo={fase.motivo} />}
+        </div>
+      </Card>
+    );
+  }
+
+  return (
+    <EnLlamada llamada={llamada} yo={yo} sala={sala} miAvatar={miAvatar} titulo={titulo} />
+  );
+}
+
+function RecuadroPrevio({ username, texto, avatar }: { username: string; texto: string; avatar: ReactNode }) {
+  return (
+    <div className="relative grid aspect-video place-items-center overflow-hidden rounded-2xl bg-ink p-4 text-center text-white">
+      <div className="flex flex-col items-center gap-3">
+        {avatar}
+        <p className="text-sm text-white/80">{texto}</p>
+      </div>
+      <p className="absolute bottom-3 left-3 rounded-lg bg-ink/85 px-2.5 py-1 text-sm font-bold">@{username} (tú)</p>
+    </div>
+  );
+}
+
+type PanelProps = { llamada: Llamada; titulo: React.RefObject<HTMLHeadingElement | null> };
+
+function AntesDeEntrar({ llamada, titulo }: PanelProps) {
+  return (
+    <>
+      <h2 ref={titulo} tabIndex={-1} className="text-xl font-bold text-ink outline-none">Antes de entrar al video</h2>
+      <p className="mt-3 text-muted">
+        Para que tu grupo te vea y te escuche, la sala usa tu cámara y tu micrófono. Tu navegador te va a pedir permiso.
+      </p>
+      <ul className="mt-4 space-y-3 text-ink">
+        <li className="flex gap-3"><Icon name="video" className="mt-0.5 size-5 shrink-0 text-primary-700" />Tu video se ve en tu recuadro y en el de los demás.</li>
+        <li className="flex gap-3"><Icon name="mic" className="mt-0.5 size-5 shrink-0 text-primary-700" />Puedes silenciarte o apagar la cámara cuando quieras.</li>
+        <li className="flex gap-3"><Icon name="chat" className="mt-0.5 size-5 shrink-0 text-primary-700" />Si prefieres, entra solo con el chat.</li>
+      </ul>
+      <div className="mt-6 flex flex-wrap gap-3">
+        <Button onClick={() => void llamada.activarMedios()}><Icon name="video" />Activar cámara y micrófono</Button>
+        <Button variant="secondary" onClick={llamada.soloChat}><Icon name="chat" />Entrar solo con el chat</Button>
+      </div>
+    </>
+  );
+}
+
+function EsperandoPermiso({ llamada, titulo }: PanelProps) {
+  return (
+    <>
+      <h2 ref={titulo} tabIndex={-1} className="flex items-center gap-3 text-xl font-bold text-ink outline-none">
+        <Spinner className="size-7" />
+        Esperando tu permiso…
+      </h2>
+      <p className="mt-3 text-muted">Pulsa «Permitir» en el aviso del navegador. Aparece arriba, junto a la barra de direcciones.</p>
+      <p className="mt-3 text-sm text-muted">Si no lo ves, revisa que esta ventana esté al frente.</p>
+      <div className="mt-6">
+        <Button variant="secondary" onClick={llamada.cancelar}>Cancelar</Button>
+      </div>
+    </>
+  );
+}
+
+function SinMedios({ llamada, titulo, motivo }: PanelProps & { motivo: keyof typeof TEXTOS_SIN_MEDIOS }) {
+  const textos = TEXTOS_SIN_MEDIOS[motivo];
+  return (
+    <>
+      <div className="flex items-start gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-danger-50">
+          <Icon name="lock" className="size-5 text-danger-700" />
+        </span>
+        <h2 ref={titulo} tabIndex={-1} className="text-xl font-bold text-ink outline-none">{textos.titulo}</h2>
+      </div>
+      <p className="mt-3 text-muted">{textos.detalle}</p>
+      {motivo === 'denegado' && (
+        <ol className="mt-4 space-y-2 text-ink">
+          {[
+            'Pulsa el candado que está a la izquierda de la dirección de la página.',
+            'En «Cámara» y «Micrófono», elige «Permitir».',
+            'Vuelve aquí y pulsa «Reintentar».',
+          ].map((paso, i) => (
+            <li key={paso} className="flex gap-3">
+              <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full bg-primary-50 text-sm font-bold text-primary-700">{i + 1}</span>
+              <span><span className="sr-only">Paso {i + 1}: </span>{paso}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <div className="mt-4">
+        <Alert title="¿No tienes cámara o no quieres usarla?">
+          Puedes seguir en la sala solo con el chat y activar la cámara después.
+        </Alert>
+      </div>
+      <div className="mt-4 flex flex-wrap gap-3">
+        <Button onClick={() => void llamada.activarMedios()}><Icon name="refresh" />Reintentar</Button>
+        <Button variant="secondary" onClick={llamada.soloChat}><Icon name="chat" />Seguir solo con el chat</Button>
+      </div>
+    </>
+  );
+}
+
+function EnLlamada({ llamada, yo, sala, miAvatar, titulo }: SalaVideoProps & PanelProps & { miAvatar: ReactNode }) {
+  const { fase, medios, participantes } = llamada;
+  const idTitulo = useId();
+  const total = participantes.length + 1;
+  const soloChat = !medios.stream;
+
+  return (
+    <section aria-labelledby={idTitulo} className="mb-6 rounded-card border border-line bg-surface p-5 shadow-[0_1px_2px_rgba(27,31,59,0.06),0_8px_24px_-12px_rgba(27,31,59,0.12)]">
+      <h2 id={idTitulo} ref={titulo} tabIndex={-1} className="text-lg font-bold text-ink outline-none">
+        Video <span className="font-normal text-muted">· {total} en la sala</span>
+      </h2>
+
+      {fase.fase === 'error' && (
+        <div className="mt-4">
+          <Alert
+            tone="danger"
+            title="El video no está disponible ahora"
+            actions={<Button onClick={llamada.reintentarLlamada}><Icon name="refresh" />Reintentar</Button>}
+          >
+            {mensajeDeError(fase.error)}
+          </Alert>
+        </div>
+      )}
+
+      {soloChat && fase.fase !== 'error' && (
+        <div className="mt-4 space-y-4">
+          <Alert title="Estás en la sala solo con el chat">
+            Los demás no te ven ni te escuchan. Tú sí ves y escuchas a los demás.
+          </Alert>
+          <Button size="sm" onClick={() => void llamada.activarMedios()}><Icon name="video" />Activar cámara y micrófono</Button>
+        </div>
+      )}
+
+      {fase.fase === 'entrando' && (
+        <p className="mt-4 flex items-center gap-3 text-muted"><Spinner className="size-5" />Entrando al video…</p>
+      )}
+
+      {fase.fase !== 'error' && (
+        <CuadriculaVideo llamada={llamada} yo={yo} sala={sala} miAvatar={miAvatar} />
+      )}
+
+      <div className="mt-4 flex flex-wrap justify-center gap-3">
+        <Button variant="secondary" onClick={llamada.alternarMicrofono}>
+          <Icon name={medios.microfono ? 'mic' : 'micOff'} />
+          {medios.microfono ? 'Silenciar' : 'Activar micrófono'}
+        </Button>
+        <Button variant="secondary" onClick={llamada.alternarCamara}>
+          <Icon name={medios.camara ? 'video' : 'videoOff'} />
+          {medios.camara ? 'Apagar cámara' : 'Encender cámara'}
+        </Button>
+      </div>
+      <p role="status" className="sr-only">
+        {medios.stream ? `${medios.microfono ? 'Micrófono activado' : 'Micrófono silenciado'}. ${medios.camara ? 'Cámara encendida' : 'Cámara apagada'}.` : ''}
+      </p>
+    </section>
+  );
+}

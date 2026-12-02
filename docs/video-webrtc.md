@@ -1,0 +1,106 @@
+# Video WebRTC · contrato con backend-realtime (Sprint 4)
+
+Contrato entre el **frontend** y **backend-realtime** para TS-03, US-09 y US-12. El frontend ya lo
+implementa (`src/features/video/`); el BE Lead lo implementa en el servidor con estos mismos nombres
+y datos. Sigue la convención del Sprint 3: todo ack es `{ ok: true, data }` o
+`{ ok: false, error: { code, message } }`, y `message` es un texto listo para mostrar al estudiante.
+
+## 1. Cómo se conectan
+
+Malla P2P con **simple-peer**: cada navegador abre una conexión con cada uno de los demás que están
+en la llamada. El servidor **solo reenvía la señalización**; el audio y el video viajan directo entre
+navegadores (o por el TURN si la red no deja la conexión directa).
+
+```
+A entra a la llamada ──rtc:join──▶ servidor ──rtc:peer-joined──▶ B y C (esperan la oferta de A)
+A ◀── ack { peers: [B, C] } ──────┘
+A crea una conexión INICIADORA por cada peer (B y C) y manda su oferta:
+A ──rtc:signal{to:B}──▶ servidor ──rtc:signal{from:A}──▶ B   (oferta, respuesta y candidatos ICE)
+B ──rtc:signal{to:A}──▶ servidor ──rtc:signal{from:B}──▶ A
+A ⇄ B audio y video P2P (STUN / TURN)
+Alguien sale, cierra la pestaña o se cae ──▶ servidor ──rtc:peer-left──▶ los demás cierran esa conexión
+```
+
+Reglas clave:
+
+- **Quien entra es el iniciador** con cada peer que ya estaba; los que ya estaban solo responden.
+  Así nunca se cruzan dos ofertas.
+- Los peers se identifican por **`peerId` = `socket.id`**, no por `uid`: la misma cuenta puede estar
+  en dos pestañas o dispositivos y cada uno es una conexión distinta.
+- Quien entra «solo con el chat» también hace `rtc:join` (con cámara y micrófono apagados) para
+  **ver y escuchar** a los demás aunque no transmita.
+
+## 2. Eventos que envía el cliente
+
+| Evento | Datos | Respuesta (ack) | Errores |
+|---|---|---|---|
+| `rtc:config` | `{}` | `{ iceServers: RTCIceServer[] }` (STUN y TURN leídos de las variables de entorno) | — |
+| `rtc:join` | `{ roomId, camara: boolean, microfono: boolean }` | `{ peers: Peer[] }`: los **demás sockets** que ya están en la llamada de esa sala | `NOT_IN_ROOM` (primero `room:join`), `VALIDATION_ERROR` |
+| `rtc:signal` | `{ roomId, to: peerId, signal }` | `{ to }` | `NOT_IN_ROOM`, `PEER_NOT_FOUND` (el destino ya no está en la llamada de esa sala) |
+| `media:state` | `{ roomId, camara: boolean, microfono: boolean }` | `{ camara, microfono }` | `NOT_IN_ROOM` |
+| `rtc:leave` | `{ roomId }` | `{ salaId }` | — (si no estaba en la llamada, responde ok igual) |
+
+`signal` es **opaco**: el servidor no lo lee ni lo valida, solo lo reenvía tal cual (lo arma el
+frontend con simple-peer; puede ser una oferta, una respuesta o un candidato ICE). Conviene limitar su
+tamaño (por ejemplo 64 KB) para que nadie use el servidor de relevo.
+
+## 3. Eventos que envía el servidor
+
+| Evento | Datos | Quién lo recibe | Cuándo |
+|---|---|---|---|
+| `rtc:peer-joined` | `Peer` | Los **demás** sockets que están en la llamada de esa sala | Alguien hizo `rtc:join` |
+| `rtc:signal` | `{ from: peerId, signal }` | Solo el socket `to` | Alguien le mandó señalización |
+| `media:state` | `{ peerId, uid, camara, microfono }` | Los **demás** de la llamada de esa sala | Alguien apagó o prendió cámara o micrófono |
+| `rtc:peer-left` | `{ peerId, uid }` | Los demás de la llamada de esa sala | `rtc:leave`, `room:leave`, desconexión del socket o sala eliminada |
+
+```ts
+Peer = { peerId: string; uid: string; username: string; avatar: string; camara: boolean; microfono: boolean }
+```
+
+## 4. Qué tiene que hacer el servidor (backend-realtime)
+
+1. **`rtc:config`:** responder `iceServers` armado con las variables de entorno. Así las credenciales
+   del TURN nunca quedan en el código del frontend.
+
+   | Variable | Ejemplo | Uso |
+   |---|---|---|
+   | `STUN_URLS` | `stun:stun.l.google.com:19302,stun:relay1.expressturn.com:3478` | STUN separados por coma |
+   | `TURN_URLS` | `turn:relay1.expressturn.com:3478,turns:relay1.expressturn.com:443` | TURN de expressturn.com |
+   | `TURN_USERNAME` | (de expressturn.com) | Usuario del TURN |
+   | `TURN_CREDENTIAL` | (de expressturn.com) | Contraseña del TURN |
+
+   ```ts
+   iceServers = [
+     { urls: STUN_URLS.split(',') },
+     ...(TURN_URLS ? [{ urls: TURN_URLS.split(','), username: TURN_USERNAME, credential: TURN_CREDENTIAL }] : []),
+   ]
+   ```
+2. **`rtc:join`:** exigir que el socket esté en la sala (`socket.rooms.has(roomId)`, como `message:send`).
+   Guardar en `socket.data.llamada = { roomId, camara, microfono }` y unirlo al canal
+   `llamada:<roomId>`. Responder con los **otros** sockets de ese canal (`io.in('llamada:'+roomId).fetchSockets()`
+   sin el propio) y emitir `rtc:peer-joined` a ese canal **antes** de responder el ack.
+   Si el socket ya estaba en la llamada (por ejemplo, volvió a activar la cámara), emitir primero
+   `rtc:peer-left` de su conexión anterior y luego tratarlo como nuevo.
+3. **`rtc:signal`:** comprobar que **los dos** sockets están en la llamada de `roomId`
+   (`socket.data.llamada?.roomId === roomId` y el destino también) y reenviar
+   `io.to(to).emit('rtc:signal', { from: socket.id, signal })`. Nunca a otra sala.
+4. **`media:state`:** actualizar `socket.data.llamada` y emitir a los demás del canal.
+5. **Salidas:** en `rtc:leave`, `room:leave`, `disconnecting` y al cerrar una sala (`room:closed`),
+   emitir `rtc:peer-left { peerId: socket.id, uid }` al canal y sacar el socket del canal.
+6. **Reconexión:** al reconectarse, el socket es nuevo (otro `socket.id`): el frontend vuelve a hacer
+   `room:join` y luego `rtc:join`. Si `connectionStateRecovery` recupera el socket, igual se trata como
+   un `rtc:join` nuevo.
+7. **Documentación:** agregar estos eventos a `docs/eventos-tiempo-real.md`, a Swagger y al documento
+   «Señalización WebRTC: diagrama y eventos · Sprint 4».
+
+## 5. Qué hace el frontend con cada caso
+
+| Caso | Qué ve el estudiante |
+|---|---|
+| Permiso de cámara y micrófono negado | Pasos para habilitarlo, «Reintentar» y «Seguir solo con el chat» |
+| Sin cámara (solo micrófono) | Entra con el micrófono; su recuadro muestra el avatar |
+| Sin cámara ni micrófono | Mensaje y «Seguir solo con el chat» |
+| Un peer no conecta en 30 s o su conexión falla | Recuadro «No pudimos conectar con @…» y «Reintentar» (crea una conexión nueva) |
+| El servidor no responde `rtc:config` | Usa un STUN público (sin TURN, puede fallar entre redes distintas) |
+| El servidor no responde `rtc:join` | «El video no está disponible ahora» con «Reintentar»; el chat sigue funcionando |
+| Sale de la sala | Se cierran las conexiones y se **apagan la cámara y el micrófono** (se apaga la luz de la cámara) |

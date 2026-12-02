@@ -46,6 +46,8 @@ export function useSalaEnVivo(roomId: string) {
   const [presentes, setPresentes] = useState<UsuarioConectado[]>([]);
   const [intento, setIntento] = useState(0);
   const [anteriores, setAnteriores] = useState<EstadoAnteriores>({ hayMas: false, cargando: false });
+  /** Sube cada vez que se entra (o se vuelve a entrar al reconectar): el video se vuelve a unir. */
+  const [sesion, setSesion] = useState(0);
   const unido = useRef(false);
   const mensajesActuales = useRef<Mensaje[]>([]);
   useEffect(() => { mensajesActuales.current = mensajes; }, [mensajes]);
@@ -67,6 +69,7 @@ export function useSalaEnVivo(roomId: string) {
         unido.current = true;
         setEstado({ fase: 'lista', sala: respuesta.data.sala });
         setPresentes(respuesta.data.presentes);
+        setSesion((n) => n + 1);
         setMensajes((actuales) => mezclarMensajes(actuales, respuesta.data.historial));
         // Si llegó la página completa, puede haber mensajes más viejos (historial extenso).
         if (primeraVez) {
@@ -160,5 +163,5 @@ export function useSalaEnVivo(roomId: string) {
     setIntento((n) => n + 1);
   }, []);
 
-  return { estado, mensajes, presentes, conexion, enviar, reintentar, reconectar, anteriores, cargarAnteriores };
+  return { estado, mensajes, presentes, conexion, enviar, reintentar, reconectar, anteriores, cargarAnteriores, sesion };
 }
