@@ -173,7 +173,7 @@ function EnLlamada({ llamada, yo, sala, notificarCopia, miAvatar, titulo }: Sala
           <Alert
             tone="danger"
             title="El video no está disponible ahora"
-            actions={<Button onClick={llamada.reintentarLlamada}><Icon name="refresh" />Reintentar</Button>}
+            actions={<Button variant="secondary" onClick={llamada.reintentarLlamada}><Icon name="refresh" />Reintentar</Button>}
           >
             {mensajeDeError(fase.error)}
           </Alert>
@@ -185,7 +185,8 @@ function EnLlamada({ llamada, yo, sala, notificarCopia, miAvatar, titulo }: Sala
           <Alert title="Estás en la sala solo con el chat">
             Los demás no te ven ni te escuchan. Tú sí ves y escuchas a los demás.
           </Alert>
-          <Button size="sm" onClick={() => void llamada.activarMedios()}><Icon name="video" />Activar cámara y micrófono</Button>
+          {/* Secundario: en la sala el único botón principal es «Enviar» del chat (prototipo D-12 y M-12). */}
+          <Button variant="secondary" size="sm" onClick={() => void llamada.activarMedios()}><Icon name="video" />Activar cámara y micrófono</Button>
         </div>
       )}
 
