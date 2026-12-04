@@ -18,6 +18,8 @@ interface ChatProps {
   /** US-11 · «Cargar mensajes anteriores» cuando el historial es extenso. */
   anteriores?: EstadoAnteriores;
   onCargarAnteriores?: () => void;
+  /** Ocupa toda la altura de su contenedor (sala con video): la lista crece y el campo queda abajo. */
+  llenar?: boolean;
 }
 
 /**
@@ -25,7 +27,7 @@ interface ChatProps {
  * mensajes vacíos. Baja solo al llegar mensajes, salvo que la persona esté leyendo el
  * historial: en ese caso aparece «Mensajes nuevos» y no se le mueve la lectura.
  */
-export function Chat({ mensajes, miUid, conectado, enviar, anteriores, onCargarAnteriores }: ChatProps) {
+export function Chat({ mensajes, miUid, conectado, enviar, anteriores, onCargarAnteriores, llenar = false }: ChatProps) {
   const idTitulo = useId();
   const idCampo = useId();
   const idAyuda = useId();
@@ -114,17 +116,19 @@ export function Chat({ mensajes, miUid, conectado, enviar, anteriores, onCargarA
   const restantes = MAX_MENSAJE - texto.length;
 
   return (
-    <section aria-labelledby={idTitulo} className="flex min-h-0 flex-col rounded-card border border-line bg-surface">
+    <section aria-labelledby={idTitulo} className={`flex min-h-0 flex-col rounded-card border border-line bg-surface ${llenar ? 'h-full' : ''}`}>
       <h2 id={idTitulo} className="border-b border-line px-5 py-4 text-lg font-bold text-ink">Chat</h2>
 
-      <div className="relative">
+      <div className={llenar ? 'relative flex min-h-0 flex-1 flex-col' : 'relative'}>
         <div
           ref={lista}
           onScroll={alDesplazar}
           tabIndex={0}
           aria-label="Mensajes de la sala"
           // En celular la lista es más baja para que el campo de escribir se vea sin hacer scroll (#35).
-          className="h-[min(32dvh,32rem)] overflow-y-auto px-5 py-4 sm:h-[min(45dvh,32rem)] lg:h-[min(55vh,32rem)]"
+          className={llenar
+            ? 'min-h-0 flex-1 overflow-y-auto px-5 py-4'
+            : 'h-[min(32dvh,32rem)] overflow-y-auto px-5 py-4 sm:h-[min(45dvh,32rem)] lg:h-[min(55vh,32rem)]'}
         >
           {mensajes.length === 0 ? (
             <div className="grid h-full place-items-center text-center text-muted">
