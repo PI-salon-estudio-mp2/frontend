@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { Link, type LinkProps } from 'react-router';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'dangerSecondary';
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'dangerSecondary' | 'dark';
 export type ButtonSize = 'md' | 'sm';
 
 const BASE =
@@ -19,6 +19,8 @@ const VARIANTS: Record<ButtonVariant, string> = {
   /** Acción destructiva secundaria (por ejemplo «Eliminar» en una tarjeta): contorno rojo. */
   dangerSecondary:
     'bg-surface text-danger-700 ring-1 ring-inset ring-danger-border hover:bg-danger-50 active:bg-danger-50',
+  /** Micrófono o cámara apagados (prototipo): fondo oscuro, texto blanco (contraste 16:1). No es rojo: no es un error. */
+  dark: 'bg-ink text-white shadow-sm ring-1 ring-inset ring-ink hover:bg-[#2c3360] active:bg-[#2c3360]',
 };
 
 const SIZES: Record<ButtonSize, string> = {

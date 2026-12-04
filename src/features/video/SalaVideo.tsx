@@ -7,7 +7,7 @@ import { Spinner } from '../../components/ui/Spinner';
 import { Avatar } from '../auth/Avatar';
 import { AvisoExitoSala } from '../salas/AvisoExitoSala';
 import { mensajeDeError } from '../tiempo-real/contrato';
-import { CuadriculaVideo } from './CuadriculaVideo';
+import { AVATAR_RECUADRO, CuadriculaVideo } from './CuadriculaVideo';
 import { TEXTOS_SIN_MEDIOS } from './medios';
 import { useAvisosLlamada } from './useAvisosLlamada';
 import type { useLlamada } from './useLlamada';
@@ -21,6 +21,8 @@ interface SalaVideoProps {
   sala: { id: string; nombre: string };
   /** Muestra el aviso «ID copiado» de la sala (null si falló). */
   notificarCopia?: (id: string | null) => void;
+  /** Celular: los controles van en una barra fija abajo (la sala la dibuja), no dentro del video. */
+  controlesFuera?: boolean;
 }
 
 const iniciales = (username: string) => username.slice(0, 2).toUpperCase() || '?';
@@ -41,10 +43,16 @@ function useFocoAlCambiar(clave: string) {
  * micrófono; si el navegador los bloquea explica cómo habilitarlos, y siempre se puede seguir solo
  * con el chat. Ya dentro, muestra la cuadrícula (US-09) y los controles.
  */
-export function SalaVideo({ llamada, yo, sala, notificarCopia }: SalaVideoProps) {
+export function SalaVideo({ llamada, yo, sala, notificarCopia, controlesFuera = false }: SalaVideoProps) {
   const { fase } = llamada;
   const titulo = useFocoAlCambiar(fase.fase);
-  const miAvatar = <Avatar id={yo.avatar} iniciales={iniciales(yo.username)} className="size-20 text-2xl" />;
+  const miAvatar = <Avatar id={yo.avatar} iniciales={iniciales(yo.username)} className={AVATAR_RECUADRO} />;
+
+  if (fase.fase === 'preparando') {
+    return (
+      <p className="mb-6 flex items-center gap-3 text-muted"><Spinner className="size-5" />Preparando el video…</p>
+    );
+  }
 
   if (fase.fase === 'previa' || fase.fase === 'pidiendo' || fase.fase === 'sin-medios') {
     const textoPropio = fase.fase === 'sin-medios' && fase.motivo === 'denegado'
@@ -63,13 +71,13 @@ export function SalaVideo({ llamada, yo, sala, notificarCopia }: SalaVideoProps)
   }
 
   return (
-    <EnLlamada llamada={llamada} yo={yo} sala={sala} notificarCopia={notificarCopia} miAvatar={miAvatar} titulo={titulo} />
+    <EnLlamada llamada={llamada} yo={yo} sala={sala} notificarCopia={notificarCopia} controlesFuera={controlesFuera} miAvatar={miAvatar} titulo={titulo} />
   );
 }
 
 function RecuadroPrevio({ username, texto, avatar }: { username: string; texto: string; avatar: ReactNode }) {
   return (
-    <div className="relative grid aspect-video place-items-center overflow-hidden rounded-2xl bg-ink p-4 text-center text-white">
+    <div className="@container relative grid aspect-video place-items-center overflow-hidden rounded-2xl bg-ink p-4 text-center text-white">
       <div className="flex flex-col items-center gap-3">
         {avatar}
         <p className="text-sm text-white/80">{texto}</p>
@@ -155,11 +163,12 @@ function SinMedios({ llamada, titulo, motivo }: PanelProps & { motivo: keyof typ
   );
 }
 
-function EnLlamada({ llamada, yo, sala, notificarCopia, miAvatar, titulo }: SalaVideoProps & PanelProps & { miAvatar: ReactNode }) {
+function EnLlamada({ llamada, yo, sala, notificarCopia, controlesFuera, miAvatar, titulo }: SalaVideoProps & PanelProps & { miAvatar: ReactNode }) {
   const { fase, medios, participantes } = llamada;
   const idTitulo = useId();
   const total = participantes.length + 1;
-  const soloChat = !medios.stream;
+  // Mientras entra directo con cámara (todavía sin stream) no es «solo con el chat».
+  const soloChat = !medios.stream && llamada.dentro;
   const avisos = useAvisosLlamada(participantes, fase.fase === 'en-llamada');
 
   return (
@@ -173,7 +182,7 @@ function EnLlamada({ llamada, yo, sala, notificarCopia, miAvatar, titulo }: Sala
           <Alert
             tone="danger"
             title="El video no está disponible ahora"
-            actions={<Button onClick={llamada.reintentarLlamada}><Icon name="refresh" />Reintentar</Button>}
+            actions={<Button variant="secondary" onClick={llamada.reintentarLlamada}><Icon name="refresh" />Reintentar</Button>}
           >
             {mensajeDeError(fase.error)}
           </Alert>
@@ -185,7 +194,8 @@ function EnLlamada({ llamada, yo, sala, notificarCopia, miAvatar, titulo }: Sala
           <Alert title="Estás en la sala solo con el chat">
             Los demás no te ven ni te escuchan. Tú sí ves y escuchas a los demás.
           </Alert>
-          <Button size="sm" onClick={() => void llamada.activarMedios()}><Icon name="video" />Activar cámara y micrófono</Button>
+          {/* Secundario: en la sala el único botón principal es «Enviar» del chat (prototipo D-12 y M-12). */}
+          <Button variant="secondary" size="sm" onClick={() => void llamada.activarMedios()}><Icon name="video" />Activar cámara y micrófono</Button>
         </div>
       )}
 
@@ -197,20 +207,34 @@ function EnLlamada({ llamada, yo, sala, notificarCopia, miAvatar, titulo }: Sala
         <CuadriculaVideo llamada={llamada} yo={yo} sala={sala} miAvatar={miAvatar} notificarCopia={notificarCopia} />
       )}
 
-      <div className="mt-4 flex flex-wrap justify-center gap-3">
-        <Button variant="secondary" onClick={llamada.alternarMicrofono}>
-          <Icon name={medios.microfono ? 'mic' : 'micOff'} />
-          {medios.microfono ? 'Silenciar' : 'Activar micrófono'}
-        </Button>
-        <Button variant="secondary" onClick={llamada.alternarCamara}>
-          <Icon name={medios.camara ? 'video' : 'videoOff'} />
-          {medios.camara ? 'Apagar cámara' : 'Encender cámara'}
-        </Button>
-      </div>
+      {!controlesFuera && <ControlesLlamada llamada={llamada} className="mt-4" />}
       <AvisoExitoSala aviso={avisos.aviso} version={avisos.version} silencioso />
+    </section>
+  );
+}
+
+/**
+ * Silenciar / Activar micrófono y Apagar / Encender cámara. Apagado = botón oscuro, para que se note
+ * de un vistazo. El texto dice la acción y cambia con el estado; por eso no lleva aria-pressed (un
+ * botón de alternar debe tener un nombre fijo): el lector lee la acción y la región de estado anuncia
+ * «Micrófono silenciado» o «Cámara apagada» al cambiar.
+ */
+export function ControlesLlamada({ llamada, className = '' }: { llamada: Llamada; className?: string }) {
+  const { medios } = llamada;
+  return (
+    <div className={`flex flex-wrap justify-center gap-3 ${className}`}>
+      <Button variant={medios.microfono ? 'secondary' : 'dark'} onClick={llamada.alternarMicrofono}>
+        <Icon name={medios.microfono ? 'mic' : 'micOff'} />
+        {medios.microfono ? 'Silenciar' : 'Activar micrófono'}
+      </Button>
+      <Button variant={medios.camara ? 'secondary' : 'dark'} onClick={llamada.alternarCamara}>
+        <Icon name={medios.camara ? 'video' : 'videoOff'} />
+        {medios.camara ? 'Apagar cámara' : 'Encender cámara'}
+      </Button>
+      {/* Va con los botones: así se anuncia aunque en celular la pestaña Video esté oculta. */}
       <p role="status" className="sr-only">
         {medios.stream ? `${medios.microfono ? 'Micrófono activado' : 'Micrófono silenciado'}. ${medios.camara ? 'Cámara encendida' : 'Cámara apagada'}.` : ''}
       </p>
-    </section>
+    </div>
   );
 }
