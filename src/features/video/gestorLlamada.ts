@@ -96,6 +96,23 @@ export class GestorLlamada {
     if (!this.cerrado) this.op.canal.enviar('media:state', { roomId: this.op.roomId, ...medios });
   }
 
+  /**
+   * Cambia una pista propia en todas las conexiones sin renegociar (la cámara al apagarla de verdad o
+   * al volver a encenderla). `streamLocal` es el mismo objeto que se pasó al crear cada peer.
+   */
+  cambiarPista(anterior: MediaStreamTrack, nueva: MediaStreamTrack) {
+    const stream = this.op.streamLocal;
+    if (!stream || this.cerrado) return;
+    for (const conexion of this.conexiones.values()) {
+      if (!conexion.peer || conexion.peer.destroyed) continue;
+      try {
+        conexion.peer.replaceTrack(anterior, nueva, stream);
+      } catch {
+        // Esa conexión no tenía la pista (por ejemplo, se está cerrando): la recibe al reconectar.
+      }
+    }
+  }
+
   /** «Reintentar» en un recuadro: se abre una conexión nueva como iniciador. */
   reintentar(peerId: string) {
     const conexion = this.conexiones.get(peerId);

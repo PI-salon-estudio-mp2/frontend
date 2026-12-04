@@ -5,7 +5,9 @@ import { leerIceServers, MENSAJES_VIDEO, type EstadoMedios } from './contratoVid
 import { decidirEntrada, guardarEleccion } from './entradaDirecta';
 import { useHablando } from './hablando';
 import { GestorLlamada, type CanalVideo, type ParticipanteVideo } from './gestorLlamada';
-import { detenerMedios, habilitarPistas, obtenerMedios, type MotivoSinMedios } from './medios';
+import {
+  detenerMedios, habilitarPistas, obtenerCamara, obtenerMedios, pistaDeRelleno, textoCamaraNoEnciende, type MotivoSinMedios,
+} from './medios';
 
 /**
  * preparando: revisa si ya tiene permiso o si la última vez eligió solo el chat (un instante).
@@ -79,6 +81,11 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
   const gestor = useRef<GestorLlamada | null>(null);
   const streamActual = useRef<MediaStream | null>(null);
   const pedido = useRef(0);
+  /** Pista negra que reemplaza a la cámara mientras está apagada (la cámara real queda detenida). */
+  const relleno = useRef<MediaStreamTrack | null>(null);
+  const cambiandoCamara = useRef(false);
+  /** No se pudo volver a encender la cámara (ocupada, bloqueada…). */
+  const [avisoCamara, setAvisoCamara] = useState<string>();
   const mediosActuales = useRef(medios);
   mediosActuales.current = medios;
 
@@ -146,6 +153,7 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
     }
     detenerMedios(streamActual.current);
     streamActual.current = resultado.stream;
+    relleno.current = null;
     setMedios({
       stream: resultado.stream,
       camara: resultado.camara,
@@ -165,6 +173,7 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
     pedido.current++;
     detenerMedios(streamActual.current);
     streamActual.current = null;
+    relleno.current = null;
     setMedios(SIN_MEDIOS);
     setIntento((n) => n + 1);
   }, []);
@@ -195,6 +204,67 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
     setFase(intento > 0 ? { fase: 'en-llamada' } : { fase: 'previa' });
   }, [intento]);
 
+  /** Aplica el nuevo estado de cámara y micrófono y lo avisa a los demás. */
+  const aplicar = useCallback((siguiente: EstadoMedios) => {
+    setMedios({ ...mediosActuales.current, ...siguiente });
+    gestor.current?.actualizarMedios(siguiente);
+  }, []);
+
+  /**
+   * Apagar la cámara la detiene de verdad (se apaga la luz) y en su lugar se envía una pista negra;
+   * al encenderla se pide otra vez (sin aviso: el permiso ya está dado). En las dos se cambia la pista
+   * en cada conexión sin cortar la llamada.
+   */
+  const alternarCamaraReal = useCallback(async () => {
+    const actual = mediosActuales.current;
+    const stream = actual.stream;
+    if (!stream || cambiandoCamara.current) return;
+    cambiandoCamara.current = true;
+    setAvisoCamara(undefined);
+    try {
+      const pista = stream.getVideoTracks()[0];
+      if (actual.camara) {
+        const negra = pistaDeRelleno();
+        if (pista && negra) {
+          gestor.current?.cambiarPista(pista, negra);
+          stream.removeTrack(pista);
+          stream.addTrack(negra);
+          pista.stop();
+          relleno.current = negra;
+        } else {
+          habilitarPistas(stream, 'video', false); // Sin lienzo: solo se pausa (la luz queda prendida).
+        }
+        aplicar({ camara: false, microfono: actual.microfono });
+        return;
+      }
+      if (pista && pista !== relleno.current) {
+        habilitarPistas(stream, 'video', true);
+        aplicar({ camara: true, microfono: actual.microfono });
+        return;
+      }
+      const resultado = await obtenerCamara();
+      if (streamActual.current !== stream) {
+        // Salió de la sala mientras tanto.
+        if (resultado.ok) resultado.pista.stop();
+        return;
+      }
+      if (!resultado.ok) {
+        setAvisoCamara(textoCamaraNoEnciende(resultado.motivo));
+        return;
+      }
+      if (pista) {
+        gestor.current?.cambiarPista(pista, resultado.pista);
+        stream.removeTrack(pista);
+        pista.stop();
+      }
+      stream.addTrack(resultado.pista);
+      relleno.current = null;
+      aplicar({ camara: true, microfono: mediosActuales.current.microfono });
+    } finally {
+      cambiandoCamara.current = false;
+    }
+  }, [aplicar]);
+
   const alternar = useCallback((tipo: 'audio' | 'video') => {
     const actual = mediosActuales.current;
     const tiene = tipo === 'audio' ? actual.tieneMicrofono : actual.tieneCamara;
@@ -203,13 +273,14 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
       void activarMedios();
       return;
     }
-    const siguiente = tipo === 'audio'
-      ? { camara: actual.camara, microfono: !actual.microfono }
-      : { camara: !actual.camara, microfono: actual.microfono };
-    habilitarPistas(actual.stream, tipo, tipo === 'audio' ? siguiente.microfono : siguiente.camara);
-    setMedios({ ...actual, ...siguiente });
-    gestor.current?.actualizarMedios(siguiente);
-  }, [activarMedios]);
+    if (tipo === 'video') {
+      void alternarCamaraReal();
+      return;
+    }
+    // Micrófono: se pausa la pista (los demás dejan de escucharlo al instante).
+    habilitarPistas(actual.stream, 'audio', !actual.microfono);
+    aplicar({ camara: actual.camara, microfono: !actual.microfono });
+  }, [activarMedios, alternarCamaraReal, aplicar]);
 
   const alternarMicrofono = useCallback(() => alternar('audio'), [alternar]);
   const alternarCamara = useCallback(() => alternar('video'), [alternar]);
@@ -225,6 +296,7 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
   return {
     fase,
     entradaDirecta,
+    avisoCamara,
     /** Ya eligió cómo entrar (con medios o solo con el chat): se muestran el chat y la cuadrícula. */
     dentro: enLlamada,
     medios,
