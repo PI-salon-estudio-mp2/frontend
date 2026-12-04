@@ -42,6 +42,7 @@ export function Participantes({ presentes, miUid, anfitrionUid, medios, hablando
                 {(u.uid === miUid || u.uid === anfitrionUid) && (
                   <span className="flex shrink-0 items-center gap-2 whitespace-nowrap">
                     {u.uid === miUid && <span className="text-muted">(tú)</span>}
+                    {u.uid === miUid && u.uid === anfitrionUid && ' '}
                     {u.uid === anfitrionUid && (
                       <span className="rounded-full bg-primary-50 px-2 py-0.5 text-xs font-bold text-primary-700 ring-1 ring-primary-200">
                         Anfitrión

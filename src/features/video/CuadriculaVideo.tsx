@@ -16,6 +16,8 @@ interface CuadriculaVideoProps {
 }
 
 const iniciales = (username: string) => username.slice(0, 2).toUpperCase() || '?';
+/** Avatar dentro de un recuadro: más pequeño si el recuadro es angosto (celular con 3 o más). */
+export const AVATAR_RECUADRO = 'size-10 text-sm @[18rem]:size-20 @[18rem]:text-2xl';
 
 /**
  * US-09 · Cuadrícula de la llamada: se reorganiza según cuántas personas hay (cuadricula.ts), sin
@@ -49,7 +51,7 @@ export function CuadriculaVideo({ llamada, yo, sala, miAvatar, notificarCopia }:
           microfono={p.microfono}
           hablando={hablando.has(p.peerId)}
           estado={p.estado}
-          sinVideo={<Avatar id={p.avatar} iniciales={iniciales(p.username)} className="size-20 text-2xl" />}
+          sinVideo={<Avatar id={p.avatar} iniciales={iniciales(p.username)} className={AVATAR_RECUADRO} />}
           textoSinVideo="Cámara apagada"
           onReintentar={() => reintentarPeer(p.peerId)}
           className={ancho}

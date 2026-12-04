@@ -70,7 +70,8 @@ export function RecuadroVideo({
     <div
       role="group"
       aria-label={etiqueta}
-      className={`relative isolate aspect-video overflow-hidden rounded-2xl bg-ink text-white ${className}`}
+      // @container: el contenido se ajusta al ancho del recuadro (en celular, con 3 o más, son pequeños).
+      className={`@container relative isolate aspect-video overflow-hidden rounded-2xl bg-ink text-white ${className}`}
     >
       {/* Siempre está el <video>: aunque la cámara esté apagada, por él suena el audio de los demás. */}
       <video
@@ -83,24 +84,29 @@ export function RecuadroVideo({
       />
 
       {!mostrarVideo && (
-        <div className="absolute inset-0 grid place-items-center p-4 text-center">
+        // pb-10: el contenido queda centrado encima de la etiqueta del nombre, sin taparla.
+        <div className="absolute inset-0 grid place-items-center p-2 pb-10 text-center @[18rem]:p-4 @[18rem]:pb-10">
           {estado === 'conectando' && (
-            <div className="flex flex-col items-center gap-3">
-              <Spinner className="size-7 text-white" />
-              <p className="font-bold">Conectando con {nombre}…</p>
+            <div className="flex flex-col items-center gap-1 @[18rem]:gap-3">
+              <Spinner className="size-5 text-white @[18rem]:size-7" />
+              {/* En un recuadro pequeño basta el indicador: el nombre ya está en la etiqueta. */}
+              <p className="hidden font-bold @[18rem]:block">Conectando con {nombre}…</p>
             </div>
           )}
           {estado === 'fallida' && (
-            <div className="flex max-w-sm flex-col items-center gap-2">
-              <Icon name="alert" className="size-7 text-accent-300" />
-              <p className="font-bold">No pudimos conectar con {nombre}</p>
-              <p className="text-sm text-white/80">Puede ser la conexión a internet de alguno de los dos.</p>
+            <div className="flex max-w-sm flex-col items-center gap-1 @[18rem]:gap-2">
+              <Icon name="alert" className="hidden size-7 text-accent-300 @[18rem]:block" />
+              <p className="text-sm font-bold @[18rem]:text-base">
+                <span className="@[18rem]:hidden">No conectó</span>
+                <span className="hidden @[18rem]:inline">No pudimos conectar con {nombre}</span>
+              </p>
+              <p className="hidden text-sm text-white/80 @[18rem]:block">Puede ser la conexión a internet de alguno de los dos.</p>
               {onReintentar && (
                 <button
                   type="button"
                   onClick={onReintentar}
                   aria-label={`Reintentar la conexión con ${nombre}`}
-                  className="mt-2 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl bg-white px-4 text-sm font-bold text-ink hover:bg-primary-50"
+                  className="inline-flex min-h-9 cursor-pointer @[18rem]:mt-2 @[18rem]:min-h-10 items-center gap-2 rounded-xl bg-white px-4 text-sm font-bold text-ink hover:bg-primary-50"
                 >
                   <Icon name="refresh" />
                   Reintentar
@@ -111,7 +117,7 @@ export function RecuadroVideo({
           {estado === 'conectado' && (
             <div className="flex flex-col items-center gap-3">
               {sinVideo}
-              {textoSinVideo && <p className="text-sm text-white/80">{textoSinVideo}</p>}
+              {textoSinVideo && <p className="hidden text-sm text-white/80 @[18rem]:block">{textoSinVideo}</p>}
             </div>
           )}
         </div>

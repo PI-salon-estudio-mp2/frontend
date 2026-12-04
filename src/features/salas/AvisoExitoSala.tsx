@@ -36,7 +36,7 @@ export function AvisoExitoSala({ aviso, version = 0, silencioso = false }: Aviso
       {aviso && versionOculta !== version && (
         <div
           key={version}
-          className="animar-aviso-exito pointer-events-none fixed right-4 bottom-4 z-40 flex min-h-[110px] w-[358px] max-w-[calc(100%_-_2rem)] items-start gap-3 rounded-2xl border border-success-border bg-success-50 p-4"
+          className="animar-aviso-exito pointer-events-none fixed right-4 bottom-[calc(1rem+var(--alto-barra-inferior,0px))] z-40 flex min-h-[110px] w-[358px] max-w-[calc(100%_-_2rem)] items-start gap-3 rounded-2xl border border-success-border bg-success-50 p-4"
           style={estiloAviso}
         >
           <Icon name="check" className="mt-0.5 size-5 shrink-0 text-success-700" />
