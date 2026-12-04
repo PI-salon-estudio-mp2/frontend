@@ -197,20 +197,33 @@ function EnLlamada({ llamada, yo, sala, notificarCopia, miAvatar, titulo }: Sala
         <CuadriculaVideo llamada={llamada} yo={yo} sala={sala} miAvatar={miAvatar} notificarCopia={notificarCopia} />
       )}
 
-      <div className="mt-4 flex flex-wrap justify-center gap-3">
-        <Button variant="secondary" onClick={llamada.alternarMicrofono}>
-          <Icon name={medios.microfono ? 'mic' : 'micOff'} />
-          {medios.microfono ? 'Silenciar' : 'Activar micrófono'}
-        </Button>
-        <Button variant="secondary" onClick={llamada.alternarCamara}>
-          <Icon name={medios.camara ? 'video' : 'videoOff'} />
-          {medios.camara ? 'Apagar cámara' : 'Encender cámara'}
-        </Button>
-      </div>
+      <ControlesLlamada llamada={llamada} className="mt-4" />
       <AvisoExitoSala aviso={avisos.aviso} version={avisos.version} silencioso />
       <p role="status" className="sr-only">
         {medios.stream ? `${medios.microfono ? 'Micrófono activado' : 'Micrófono silenciado'}. ${medios.camara ? 'Cámara encendida' : 'Cámara apagada'}.` : ''}
       </p>
     </section>
+  );
+}
+
+/**
+ * Silenciar / Activar micrófono y Apagar / Encender cámara. Apagado = botón oscuro, para que se note
+ * de un vistazo. El texto dice la acción y cambia con el estado; por eso no lleva aria-pressed (un
+ * botón de alternar debe tener un nombre fijo): el lector lee la acción y la región de estado anuncia
+ * «Micrófono silenciado» o «Cámara apagada» al cambiar.
+ */
+export function ControlesLlamada({ llamada, className = '' }: { llamada: Llamada; className?: string }) {
+  const { medios } = llamada;
+  return (
+    <div className={`flex flex-wrap justify-center gap-3 ${className}`}>
+      <Button variant={medios.microfono ? 'secondary' : 'dark'} onClick={llamada.alternarMicrofono}>
+        <Icon name={medios.microfono ? 'mic' : 'micOff'} />
+        {medios.microfono ? 'Silenciar' : 'Activar micrófono'}
+      </Button>
+      <Button variant={medios.camara ? 'secondary' : 'dark'} onClick={llamada.alternarCamara}>
+        <Icon name={medios.camara ? 'video' : 'videoOff'} />
+        {medios.camara ? 'Apagar cámara' : 'Encender cámara'}
+      </Button>
+    </div>
   );
 }
