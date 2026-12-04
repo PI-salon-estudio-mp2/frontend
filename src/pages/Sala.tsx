@@ -41,6 +41,9 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
   // US-09 · Cámara y micrófono de cada uno en la lista de participantes.
   const mediosPorUid = new Map(llamada.participantes.map((p) => [p.uid, { camara: p.camara, microfono: p.microfono }]));
   if (llamada.dentro) mediosPorUid.set(miUid, { camara: llamada.medios.camara, microfono: llamada.medios.microfono });
+  // Quién habla, por uid, para la lista de participantes.
+  const hablandoPorUid = new Set(llamada.participantes.filter((p) => llamada.hablando.has(p.peerId)).map((p) => p.uid));
+  if (llamada.hablando.has('yo')) hablandoPorUid.add(miUid);
   const anuncios = useAnunciosSala(mensajes, presentes, miUid, estado.fase === 'lista');
   const { state } = useLocation();
   const navigate = useNavigate();
@@ -164,7 +167,7 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
             onCargarAnteriores={() => void cargarAnteriores()}
           />
           <aside aria-label="Información de la sala" className="space-y-6">
-            <Participantes presentes={presentes} miUid={miUid} anfitrionUid={estado.sala.anfitrionUid} medios={mediosPorUid} />
+            <Participantes presentes={presentes} miUid={miUid} anfitrionUid={estado.sala.anfitrionUid} medios={mediosPorUid} hablando={hablandoPorUid} />
             <DatosSala sala={estado.sala} notificarCopia={notificarCopia} />
           </aside>
         </div>

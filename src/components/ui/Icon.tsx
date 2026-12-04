@@ -28,6 +28,8 @@ const PATHS = {
   // Sprint 4 · video
   mic: 'M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM5 11a7 7 0 0014 0M12 18v3',
   micOff: 'M15 9.34V6a3 3 0 00-5.68-1.34M9 9v3a3 3 0 005.12 2.12M19 11a7 7 0 01-1.2 3.93M5 11a7 7 0 0011.2 5.6M12 18v3M3 3l18 18',
+  /** Bocina con ondas: alguien está hablando. */
+  volume: 'M11 5L6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13',
   videoOff: 'M15 10l5-3v10l-1.5-.9M15 13.5V18H6M4 6v12M10.5 6H15v4M3 3l18 18',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
 } as const;
