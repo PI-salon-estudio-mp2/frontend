@@ -9,6 +9,8 @@ interface RecuadroVideoProps {
   stream: MediaStream | null;
   camara: boolean;
   microfono: boolean;
+  /** Está hablando ahora: borde amarillo y bocina junto al nombre. */
+  hablando?: boolean;
   /** Solo para los demás: si la conexión P2P está lista, conectando o falló. */
   estado?: EstadoPeer;
   /** Texto bajo el recuadro sin video (por ejemplo «Tu cámara todavía está apagada»). */
@@ -33,6 +35,7 @@ export function RecuadroVideo({
   stream,
   camara,
   microfono,
+  hablando = false,
   estado = 'conectado',
   textoSinVideo,
   sinVideo,
@@ -42,6 +45,7 @@ export function RecuadroVideo({
   const video = useRef<HTMLVideoElement>(null);
   const [sonidoBloqueado, setSonidoBloqueado] = useState(false);
   const nombre = `@${username || 'participante'}`;
+  const marcarHablando = hablando && microfono && estado === 'conectado';
   const mostrarVideo = estado === 'conectado' && camara && tieneVideoActivo(stream);
 
   useEffect(() => {
@@ -59,6 +63,7 @@ export function RecuadroVideo({
     estado === 'fallida' && 'no se pudo conectar',
     estado === 'conectado' && !camara && 'cámara apagada',
     estado === 'conectado' && !microfono && 'micrófono apagado',
+    marcarHablando && 'hablando',
   ].filter(Boolean).join(', ');
 
   return (
@@ -122,8 +127,15 @@ export function RecuadroVideo({
         </button>
       )}
 
+      {/* Quien habla: borde de 3 px en amarillo (buen contraste sobre el fondo oscuro), encima del video. */}
+      {marcarHablando && (
+        <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 rounded-2xl ring-[3px] ring-accent-300 ring-inset" />
+      )}
+
       <p className="absolute bottom-3 left-3 flex max-w-[calc(100%-1.5rem)] items-center gap-1.5 rounded-lg bg-ink/85 px-2.5 py-1 text-sm font-bold">
         {!microfono && estado === 'conectado' && <Icon name="micOff" className="size-4 shrink-0" />}
+        {/* La bocina repite la señal del borde: no depende solo del color (WCAG 1.4.1). */}
+        {marcarHablando && <Icon name="volume" className="size-4 shrink-0 text-accent-300" />}
         <span className="truncate">{nombre}{esPropio && ' (tú)'}</span>
       </p>
     </div>
