@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type HTMLAttributes } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { Alert } from '../components/ui/Alert';
 import { Button, ButtonLink } from '../components/ui/Button';
@@ -9,14 +9,16 @@ import { PantallaCarga } from '../components/ui/PantallaCarga';
 import { useAuth } from '../features/auth/AuthContext';
 import { Chat } from '../features/sala/Chat';
 import { Participantes } from '../features/sala/Participantes';
+import { contarNoLeidos, idPanel, idPestana, PestanasSala, type Pestana } from '../features/sala/PestanasSala';
 import { useAnunciosSala } from '../features/sala/useAnunciosSala';
 import { AvisoExitoSala, avisoIdCopiado, avisoNombreActualizado } from '../features/salas/AvisoExitoSala';
 import { EliminarSala } from '../features/salas/EliminarSala';
 import { mensajeDeError, normalizarIdSala, type SalaEnVivo } from '../features/tiempo-real/contrato';
 import { EstadoConexion } from '../features/tiempo-real/EstadoConexion';
 import { useSalaEnVivo } from '../features/tiempo-real/useSalaEnVivo';
-import { SalaVideo } from '../features/video/SalaVideo';
+import { ControlesLlamada, SalaVideo } from '../features/video/SalaVideo';
 import { useLlamada } from '../features/video/useLlamada';
+import { useEsComputador } from '../hooks/useEsComputador';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { RUTAS, rutaEditarSala } from '../routes/rutas';
 
@@ -34,13 +36,37 @@ export function Sala() {
  */
 function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
   const { estado, mensajes, presentes, conexion, enviar, reintentar, reconectar, anteriores, cargarAnteriores, sesion } = useSalaEnVivo(id);
-  const llamada = useLlamada(id, sesion);
+  const llamada = useLlamada(id, sesion, miUid);
   const yo = presentes.find((u) => u.uid === miUid) ?? { username: '', avatar: '' };
   // Hasta que elige cómo entrar al video solo se ve ese paso (prototipo D-01 a D-03).
   const eligiendo = !llamada.dentro;
   // US-09 · Cámara y micrófono de cada uno en la lista de participantes.
   const mediosPorUid = new Map(llamada.participantes.map((p) => [p.uid, { camara: p.camara, microfono: p.microfono }]));
   if (llamada.dentro) mediosPorUid.set(miUid, { camara: llamada.medios.camara, microfono: llamada.medios.microfono });
+  // Quién habla, por uid, para la lista de participantes.
+  const hablandoPorUid = new Set(llamada.participantes.filter((p) => llamada.hablando.has(p.peerId)).map((p) => p.uid));
+  if (llamada.hablando.has('yo')) hablandoPorUid.add(miUid);
+  // Celular: pestañas Video · Chat · Participantes; computador: video y chat lado a lado (sin pestañas).
+  const esComputador = useEsComputador();
+  const pestanas = !esComputador && llamada.dentro;
+  const [pestana, setPestana] = useState<Pestana>('video');
+  const base = useId();
+  // Quien entra solo con el chat empieza en la pestaña Chat.
+  const [vioEntrada, setVioEntrada] = useState(false);
+  if (llamada.dentro && !vioEntrada) {
+    setVioEntrada(true);
+    if (!llamada.medios.stream) setPestana('chat');
+  }
+  // «Chat (2)»: mensajes de los demás que llegaron mientras no se veía el chat.
+  const ultimoId = mensajes.at(-1)?.id ?? null;
+  const chatVisible = !pestanas || pestana === 'chat';
+  const [vistoHasta, setVistoHasta] = useState<string | null>(ultimoId);
+  if (chatVisible && vistoHasta !== ultimoId) setVistoHasta(ultimoId);
+  const noLeidos = chatVisible ? 0 : contarNoLeidos(mensajes, vistoHasta, miUid);
+  /** Props de cada panel: en celular son pestañas (las otras quedan ocultas, sin cortar el video). */
+  const panel = (p: Pestana): HTMLAttributes<HTMLDivElement> => (pestanas
+    ? { role: 'tabpanel', id: idPanel(base, p), 'aria-labelledby': idPestana(base, p), hidden: pestana !== p }
+    : {});
   const anuncios = useAnunciosSala(mensajes, presentes, miUid, estado.fase === 'lista');
   const { state } = useLocation();
   const navigate = useNavigate();
@@ -87,7 +113,11 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
   );
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-10 sm:px-6 lg:py-14">
+    <div
+      // Con la barra fija de micrófono y cámara (celular) se deja espacio abajo, también para los avisos.
+      style={pestanas ? { '--alto-barra-inferior': '5rem' } as CSSProperties : undefined}
+      className={`mx-auto max-w-6xl px-4 sm:px-6 ${pestanas ? 'pb-28' : 'pb-10'} ${llamada.dentro ? 'lg:pt-6' : 'lg:py-14'}`}
+    >
       {/* Celular: «Salir de la sala» siempre a la vista, fijo debajo del encabezado al hacer scroll (#35). */}
       <div className="sticky top-16 z-20 -mx-4 mb-4 border-b border-line bg-canvas/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:hidden">
         <ButtonLink variant="secondary" size="sm" to={RUTAS.panel} state={{ salioDeSala: titulo }}>
@@ -102,9 +132,12 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
       <AvisoExitoSala
         aviso={copia.id ? avisoIdCopiado(copia.id)
           : copia.version > 0 || estado.fase !== 'lista' ? undefined
-            : state?.salaCreada === id ? { titulo: 'Sala creada', mensaje: 'Comparte el ID para que tu grupo pueda entrar.' }
-              : typeof state?.salaRenombrada === 'string' ? avisoNombreActualizado(state.salaRenombrada)
-                : undefined}
+            : conEntrada(
+              state?.salaCreada === id ? { titulo: 'Sala creada', mensaje: 'Comparte el ID para que tu grupo pueda entrar.' }
+                : typeof state?.salaRenombrada === 'string' ? avisoNombreActualizado(state.salaRenombrada)
+                  : undefined,
+              llamada.entradaDirecta,
+            )}
         version={copia.version}
       />
 
@@ -149,24 +182,51 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
         )}
       </div>
 
-      {estado.fase === 'lista' && (
-        <SalaVideo llamada={llamada} yo={yo} sala={{ id, nombre: titulo }} notificarCopia={notificarCopia} />
+      {estado.fase === 'lista' && pestanas && (
+        <PestanasSala base={base} actual={pestana} onCambiar={setPestana} noLeidos={noLeidos} />
       )}
 
-      {estado.fase === 'lista' && !eligiendo && (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-          <Chat
-            mensajes={mensajes}
-            miUid={miUid}
-            conectado={conexion.estado === 'conectado'}
-            enviar={enviar}
-            anteriores={anteriores}
-            onCargarAnteriores={() => void cargarAnteriores()}
-          />
-          <aside aria-label="Información de la sala" className="space-y-6">
-            <Participantes presentes={presentes} miUid={miUid} anfitrionUid={estado.sala.anfitrionUid} medios={mediosPorUid} />
-            <DatosSala sala={estado.sala} notificarCopia={notificarCopia} />
-          </aside>
+      {estado.fase === 'lista' && (
+        // Computador: video (2/3) con participantes y datos debajo, y el chat a la derecha con la altura de la
+        // pantalla, así se ve el video y se escribe sin hacer scroll. El video no cambia de lugar al entrar.
+        <div className={eligiendo ? '' : 'lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start lg:gap-6'}>
+          <div className="min-w-0">
+            <div {...panel('video')}>
+              <SalaVideo llamada={llamada} yo={yo} sala={{ id, nombre: titulo }} notificarCopia={notificarCopia} controlesFuera={pestanas} />
+            </div>
+            {!eligiendo && (
+              <aside aria-label="Información de la sala" {...panel('participantes')}>
+                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                  <Participantes presentes={presentes} miUid={miUid} anfitrionUid={estado.sala.anfitrionUid} medios={mediosPorUid} hablando={hablandoPorUid} />
+                  <DatosSala sala={estado.sala} notificarCopia={notificarCopia} />
+                </div>
+              </aside>
+            )}
+          </div>
+          {!eligiendo && (
+            <div
+              {...panel('chat')}
+              // Celular: cabe entre las pestañas y la barra fija de abajo, con el campo de escribir a la vista.
+              className="h-[max(18rem,calc(100dvh-27rem))] lg:sticky lg:top-20 lg:h-[max(24rem,calc(100dvh-12rem))]"
+            >
+              <Chat
+                llenar
+                mensajes={mensajes}
+                miUid={miUid}
+                conectado={conexion.estado === 'conectado'}
+                enviar={enviar}
+                anteriores={anteriores}
+                onCargarAnteriores={() => void cargarAnteriores()}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Celular: Silenciar y Apagar cámara siempre a la vista, fijos abajo (prototipo M-04 a M-12). */}
+      {estado.fase === 'lista' && pestanas && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+          <ControlesLlamada llamada={llamada} />
         </div>
       )}
 
@@ -176,6 +236,18 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
       </div>
     </div>
   );
+}
+
+const AVISO_ENTRADA_DIRECTA = {
+  titulo: 'Entraste con cámara y micrófono encendidos',
+  mensaje: 'Puedes silenciarte o apagar la cámara con los botones de la llamada.',
+};
+
+/** Si entró directo al video, lo avisa (junto al aviso que ya hubiera, para no taparlo). */
+function conEntrada(aviso: { titulo: string; mensaje: string } | undefined, entradaDirecta: boolean) {
+  if (!entradaDirecta) return aviso;
+  if (!aviso) return AVISO_ENTRADA_DIRECTA;
+  return { titulo: aviso.titulo, mensaje: `${aviso.mensaje} ${AVISO_ENTRADA_DIRECTA.titulo}.` };
 }
 
 function DatosSala({ sala, notificarCopia }: { sala: SalaEnVivo; notificarCopia: (id: string | null) => void }) {

@@ -1,0 +1,138 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Participantes } from '../src/features/sala/Participantes';
+import { contarNoLeidos, PestanasSala, pestanaConTecla } from '../src/features/sala/PestanasSala';
+import type { Mensaje } from '../src/features/tiempo-real/contrato';
+import { RecuadroVideo } from '../src/features/video/RecuadroVideo';
+import { ControlesLlamada, SalaVideo, type Llamada } from '../src/features/video/SalaVideo';
+
+afterEach(cleanup);
+
+/** Llamada falsa: solo lo que usan los componentes de la sala. */
+function llamadaDePrueba(cambios: Partial<Llamada> = {}): Llamada {
+  return {
+    fase: { fase: 'en-llamada' },
+    entradaDirecta: false,
+    dentro: true,
+    medios: { stream: {} as MediaStream, camara: true, microfono: true, tieneCamara: true, tieneMicrofono: true },
+    participantes: [],
+    hablando: new Set<string>(),
+    activarMedios: vi.fn(),
+    soloChat: vi.fn(),
+    cancelar: vi.fn(),
+    alternarMicrofono: vi.fn(),
+    alternarCamara: vi.fn(),
+    reintentarPeer: vi.fn(),
+    reintentarLlamada: vi.fn(),
+    ...cambios,
+  } as Llamada;
+}
+
+describe('botones de micrófono y cámara', () => {
+  it('apagado = botón oscuro; encendido = blanco con borde azul', () => {
+    const llamada = llamadaDePrueba({
+      medios: { stream: {} as MediaStream, camara: true, microfono: false, tieneCamara: true, tieneMicrofono: true },
+    });
+    render(<ControlesLlamada llamada={llamada} />);
+    const micro = screen.getByRole('button', { name: 'Activar micrófono' });
+    const camara = screen.getByRole('button', { name: 'Apagar cámara' });
+    expect(micro.className).toContain('bg-ink');
+    expect(micro.className).toContain('text-white');
+    expect(micro.className).not.toContain('danger'); // el rojo es solo para errores
+    expect(camara.className).toContain('bg-surface');
+    expect(screen.getByRole('status').textContent).toBe('Micrófono silenciado. Cámara encendida.');
+    fireEvent.click(micro);
+    expect(llamada.alternarMicrofono).toHaveBeenCalled();
+  });
+});
+
+describe('un solo botón principal en la sala', () => {
+  it('solo con el chat, «Activar cámara y micrófono» es secundario', () => {
+    const llamada = llamadaDePrueba({
+      medios: { stream: null, camara: false, microfono: false, tieneCamara: false, tieneMicrofono: false },
+    });
+    render(<SalaVideo llamada={llamada} yo={{ username: 'ana', avatar: 'verde' }} sala={{ id: 'AZA-04K', nombre: 'Álgebra' }} />);
+    expect(screen.getByText('Estás en la sala solo con el chat')).toBeTruthy();
+    const activar = screen.getByRole('button', { name: 'Activar cámara y micrófono' });
+    expect(activar.className).not.toContain('bg-primary-600');
+    expect(activar.className).toContain('ring-primary-300');
+  });
+});
+
+describe('nombres en Participantes', () => {
+  it('no se parten: van en una línea con «…» y el nombre completo en title', () => {
+    const largo = 'andres_fe_s3_con_un_nombre_muy_largo';
+    render(<Participantes miUid="a" anfitrionUid="a" presentes={[{ uid: 'a', username: largo, avatar: 'verde' }]} />);
+    const nombre = screen.getByTitle(`@${largo}`);
+    expect(nombre.textContent).toBe(`@${largo}`); // el lector de pantalla lee el nombre completo
+    expect(nombre.className).toContain('truncate');
+    expect(nombre.className).not.toContain('wrap-anywhere');
+    expect(screen.getByRole('listitem').textContent).toMatch(new RegExp(`@${largo} \\(tú\\) Anfitrión`));
+  });
+});
+
+describe('quién está hablando', () => {
+  it('marca el recuadro con borde amarillo y bocina, salvo si está silenciado', () => {
+    const { rerender, container } = render(<RecuadroVideo username="luis" stream={null} camara={false} microfono hablando />);
+    expect(screen.getByRole('group').getAttribute('aria-label')).toContain('hablando');
+    expect(container.querySelector('.ring-accent-300')).toBeTruthy();
+    rerender(<RecuadroVideo username="luis" stream={null} camara={false} microfono={false} hablando />);
+    expect(screen.getByRole('group').getAttribute('aria-label')).not.toContain('hablando');
+    expect(container.querySelector('.ring-accent-300')).toBeNull();
+  });
+
+  it('en Participantes muestra la bocina junto a quien habla', () => {
+    render(
+      <Participantes
+        miUid="a"
+        anfitrionUid="a"
+        presentes={[{ uid: 'a', username: 'ana', avatar: 'verde' }, { uid: 'b', username: 'luis', avatar: 'azul' }]}
+        medios={new Map([['a', { camara: true, microfono: true }], ['b', { camara: true, microfono: true }]])}
+        hablando={new Set(['b'])}
+      />,
+    );
+    const [ana, luis] = screen.getAllByRole('listitem');
+    expect(luis.textContent).toContain('hablando');
+    expect(ana.textContent).not.toContain('hablando');
+  });
+});
+
+describe('pestañas de la sala en celular', () => {
+  const mensaje = (id: string, autorUid: string): Mensaje => ({
+    id, salaId: 'AZA-04K', autorUid, autorUsername: autorUid, texto: 'Hola', creadoEn: '2026-12-03T20:00:00.000Z',
+  });
+
+  it('cuenta los mensajes de los demás que llegaron mientras no se veía el chat', () => {
+    const mensajes = [mensaje('1', 'luis'), mensaje('2', 'ana'), mensaje('3', 'luis'), mensaje('4', 'luis')];
+    expect(contarNoLeidos(mensajes, '2', 'ana')).toBe(2);
+    expect(contarNoLeidos(mensajes, '4', 'ana')).toBe(0);
+    expect(contarNoLeidos(mensajes, null, 'ana')).toBe(3);
+    expect(contarNoLeidos([...mensajes, mensaje('5', 'ana')], '4', 'ana')).toBe(0); // los propios no cuentan
+  });
+
+  it('las flechas, Inicio y Fin cambian de pestaña (y dan la vuelta)', () => {
+    expect(pestanaConTecla('video', 'ArrowRight')).toBe('chat');
+    expect(pestanaConTecla('participantes', 'ArrowRight')).toBe('video');
+    expect(pestanaConTecla('video', 'ArrowLeft')).toBe('participantes');
+    expect(pestanaConTecla('chat', 'Home')).toBe('video');
+    expect(pestanaConTecla('chat', 'End')).toBe('participantes');
+    expect(pestanaConTecla('chat', 'Enter')).toBeNull();
+  });
+
+  it('es un tablist accesible y «Chat» avisa los mensajes nuevos', () => {
+    const cambiar = vi.fn();
+    render(<PestanasSala base="s" actual="video" onCambiar={cambiar} noLeidos={2} />);
+    const lista = screen.getByRole('tablist', { name: 'Secciones de la sala' });
+    const video = within(lista).getByRole('tab', { name: 'Video' });
+    const chat = within(lista).getByRole('tab', { name: /^Chat/ });
+    expect(video.getAttribute('aria-selected')).toBe('true');
+    expect(video.tabIndex).toBe(0);
+    expect(chat.tabIndex).toBe(-1);
+    expect(chat.textContent).toContain('(2)');
+    expect(chat.textContent).toContain('2 mensajes nuevos');
+    fireEvent.keyDown(video, { key: 'ArrowRight' });
+    expect(cambiar).toHaveBeenCalledWith('chat');
+    fireEvent.click(within(lista).getByRole('tab', { name: 'Participantes' }));
+    expect(cambiar).toHaveBeenCalledWith('participantes');
+  });
+});
