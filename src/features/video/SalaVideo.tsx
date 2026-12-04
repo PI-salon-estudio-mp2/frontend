@@ -7,7 +7,7 @@ import { Spinner } from '../../components/ui/Spinner';
 import { Avatar } from '../auth/Avatar';
 import { AvisoExitoSala } from '../salas/AvisoExitoSala';
 import { mensajeDeError } from '../tiempo-real/contrato';
-import { CuadriculaVideo } from './CuadriculaVideo';
+import { AVATAR_RECUADRO, CuadriculaVideo } from './CuadriculaVideo';
 import { TEXTOS_SIN_MEDIOS } from './medios';
 import { useAvisosLlamada } from './useAvisosLlamada';
 import type { useLlamada } from './useLlamada';
@@ -21,6 +21,8 @@ interface SalaVideoProps {
   sala: { id: string; nombre: string };
   /** Muestra el aviso «ID copiado» de la sala (null si falló). */
   notificarCopia?: (id: string | null) => void;
+  /** Celular: los controles van en una barra fija abajo (la sala la dibuja), no dentro del video. */
+  controlesFuera?: boolean;
 }
 
 const iniciales = (username: string) => username.slice(0, 2).toUpperCase() || '?';
@@ -41,10 +43,10 @@ function useFocoAlCambiar(clave: string) {
  * micrófono; si el navegador los bloquea explica cómo habilitarlos, y siempre se puede seguir solo
  * con el chat. Ya dentro, muestra la cuadrícula (US-09) y los controles.
  */
-export function SalaVideo({ llamada, yo, sala, notificarCopia }: SalaVideoProps) {
+export function SalaVideo({ llamada, yo, sala, notificarCopia, controlesFuera = false }: SalaVideoProps) {
   const { fase } = llamada;
   const titulo = useFocoAlCambiar(fase.fase);
-  const miAvatar = <Avatar id={yo.avatar} iniciales={iniciales(yo.username)} className="size-20 text-2xl" />;
+  const miAvatar = <Avatar id={yo.avatar} iniciales={iniciales(yo.username)} className={AVATAR_RECUADRO} />;
 
   if (fase.fase === 'preparando') {
     return (
@@ -69,13 +71,13 @@ export function SalaVideo({ llamada, yo, sala, notificarCopia }: SalaVideoProps)
   }
 
   return (
-    <EnLlamada llamada={llamada} yo={yo} sala={sala} notificarCopia={notificarCopia} miAvatar={miAvatar} titulo={titulo} />
+    <EnLlamada llamada={llamada} yo={yo} sala={sala} notificarCopia={notificarCopia} controlesFuera={controlesFuera} miAvatar={miAvatar} titulo={titulo} />
   );
 }
 
 function RecuadroPrevio({ username, texto, avatar }: { username: string; texto: string; avatar: ReactNode }) {
   return (
-    <div className="relative grid aspect-video place-items-center overflow-hidden rounded-2xl bg-ink p-4 text-center text-white">
+    <div className="@container relative grid aspect-video place-items-center overflow-hidden rounded-2xl bg-ink p-4 text-center text-white">
       <div className="flex flex-col items-center gap-3">
         {avatar}
         <p className="text-sm text-white/80">{texto}</p>
@@ -161,7 +163,7 @@ function SinMedios({ llamada, titulo, motivo }: PanelProps & { motivo: keyof typ
   );
 }
 
-function EnLlamada({ llamada, yo, sala, notificarCopia, miAvatar, titulo }: SalaVideoProps & PanelProps & { miAvatar: ReactNode }) {
+function EnLlamada({ llamada, yo, sala, notificarCopia, controlesFuera, miAvatar, titulo }: SalaVideoProps & PanelProps & { miAvatar: ReactNode }) {
   const { fase, medios, participantes } = llamada;
   const idTitulo = useId();
   const total = participantes.length + 1;
@@ -205,11 +207,8 @@ function EnLlamada({ llamada, yo, sala, notificarCopia, miAvatar, titulo }: Sala
         <CuadriculaVideo llamada={llamada} yo={yo} sala={sala} miAvatar={miAvatar} notificarCopia={notificarCopia} />
       )}
 
-      <ControlesLlamada llamada={llamada} className="mt-4" />
+      {!controlesFuera && <ControlesLlamada llamada={llamada} className="mt-4" />}
       <AvisoExitoSala aviso={avisos.aviso} version={avisos.version} silencioso />
-      <p role="status" className="sr-only">
-        {medios.stream ? `${medios.microfono ? 'Micrófono activado' : 'Micrófono silenciado'}. ${medios.camara ? 'Cámara encendida' : 'Cámara apagada'}.` : ''}
-      </p>
     </section>
   );
 }
@@ -232,6 +231,10 @@ export function ControlesLlamada({ llamada, className = '' }: { llamada: Llamada
         <Icon name={medios.camara ? 'video' : 'videoOff'} />
         {medios.camara ? 'Apagar cámara' : 'Encender cámara'}
       </Button>
+      {/* Va con los botones: así se anuncia aunque en celular la pestaña Video esté oculta. */}
+      <p role="status" className="sr-only">
+        {medios.stream ? `${medios.microfono ? 'Micrófono activado' : 'Micrófono silenciado'}. ${medios.camara ? 'Cámara encendida' : 'Cámara apagada'}.` : ''}
+      </p>
     </div>
   );
 }
