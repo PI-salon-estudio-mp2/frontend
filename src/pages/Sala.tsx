@@ -34,7 +34,7 @@ export function Sala() {
  */
 function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
   const { estado, mensajes, presentes, conexion, enviar, reintentar, reconectar, anteriores, cargarAnteriores, sesion } = useSalaEnVivo(id);
-  const llamada = useLlamada(id, sesion);
+  const llamada = useLlamada(id, sesion, miUid);
   const yo = presentes.find((u) => u.uid === miUid) ?? { username: '', avatar: '' };
   // Hasta que elige cómo entrar al video solo se ve ese paso (prototipo D-01 a D-03).
   const eligiendo = !llamada.dentro;
@@ -105,9 +105,12 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
       <AvisoExitoSala
         aviso={copia.id ? avisoIdCopiado(copia.id)
           : copia.version > 0 || estado.fase !== 'lista' ? undefined
-            : state?.salaCreada === id ? { titulo: 'Sala creada', mensaje: 'Comparte el ID para que tu grupo pueda entrar.' }
-              : typeof state?.salaRenombrada === 'string' ? avisoNombreActualizado(state.salaRenombrada)
-                : undefined}
+            : conEntrada(
+              state?.salaCreada === id ? { titulo: 'Sala creada', mensaje: 'Comparte el ID para que tu grupo pueda entrar.' }
+                : typeof state?.salaRenombrada === 'string' ? avisoNombreActualizado(state.salaRenombrada)
+                  : undefined,
+              llamada.entradaDirecta,
+            )}
         version={copia.version}
       />
 
@@ -179,6 +182,18 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
       </div>
     </div>
   );
+}
+
+const AVISO_ENTRADA_DIRECTA = {
+  titulo: 'Entraste con cámara y micrófono encendidos',
+  mensaje: 'Puedes silenciarte o apagar la cámara con los botones de la llamada.',
+};
+
+/** Si entró directo al video, lo avisa (junto al aviso que ya hubiera, para no taparlo). */
+function conEntrada(aviso: { titulo: string; mensaje: string } | undefined, entradaDirecta: boolean) {
+  if (!entradaDirecta) return aviso;
+  if (!aviso) return AVISO_ENTRADA_DIRECTA;
+  return { titulo: aviso.titulo, mensaje: `${aviso.mensaje} ${AVISO_ENTRADA_DIRECTA.titulo}.` };
 }
 
 function DatosSala({ sala, notificarCopia }: { sala: SalaEnVivo; notificarCopia: (id: string | null) => void }) {
