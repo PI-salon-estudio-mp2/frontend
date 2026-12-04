@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTiempoRealOpcional, type SocketApp } from '../tiempo-real/contexto';
 import type { ErrorTiempoReal, Respuesta } from '../tiempo-real/contrato';
 import { leerIceServers, MENSAJES_VIDEO, type EstadoMedios } from './contratoVideo';
+import { decidirEntrada, guardarEleccion } from './entradaDirecta';
 import { useHablando } from './hablando';
 import { GestorLlamada, type CanalVideo, type ParticipanteVideo } from './gestorLlamada';
 import { detenerMedios, habilitarPistas, obtenerMedios, type MotivoSinMedios } from './medios';
 
 /**
+ * preparando: revisa si ya tiene permiso o si la última vez eligió solo el chat (un instante).
  * previa: todavía no eligió cómo entrar («Antes de entrar al video»).
  * pidiendo: el navegador está mostrando el aviso de permisos.
  * sin-medios: negó el permiso o no tiene cámara ni micrófono.
@@ -14,6 +16,7 @@ import { detenerMedios, habilitarPistas, obtenerMedios, type MotivoSinMedios } f
  * error: el servidor no respondió la llamada; el chat sigue funcionando.
  */
 export type FaseLlamada =
+  | { fase: 'preparando' }
   | { fase: 'previa' }
   | { fase: 'pidiendo' }
   | { fase: 'sin-medios'; motivo: MotivoSinMedios }
@@ -62,10 +65,13 @@ function canalDe(socket: SocketApp): CanalVideo {
  * malla P2P y la vuelve a armar si se reconecta el socket (`sesion`). Al salir de la sala se cierran
  * las conexiones y se apagan la cámara y el micrófono.
  */
-export function useLlamada(roomId: string, sesion: number) {
+export function useLlamada(roomId: string, sesion: number, uid = '') {
   // Opcional: en las pruebas de otras pantallas la sala se monta sin el proveedor de tiempo real.
   const activarSocket = useTiempoRealOpcional()?.activar;
-  const [fase, setFase] = useState<FaseLlamada>({ fase: 'previa' });
+  // Sin uid (pruebas de otras pantallas) no se recuerda la elección: siempre la pantalla previa.
+  const [fase, setFase] = useState<FaseLlamada>(uid ? { fase: 'preparando' } : { fase: 'previa' });
+  /** Entró directo con cámara y micrófono (ya tenía permiso): la sala lo avisa. */
+  const [entradaDirecta, setEntradaDirecta] = useState(false);
   const [medios, setMedios] = useState<MediosPropios>(SIN_MEDIOS);
   /** Sube al elegir cómo entrar (o al reintentar): arma de nuevo la llamada. */
   const [intento, setIntento] = useState(0);
@@ -124,10 +130,10 @@ export function useLlamada(roomId: string, sesion: number) {
     };
   }, [enLlamada, intento, sesion, roomId, activarSocket]);
 
-  /** «Activar cámara y micrófono»: pide permiso y entra (o vuelve a entrar) con medios. */
-  const activarMedios = useCallback(async () => {
+  /** Pide cámara y micrófono y entra (o vuelve a entrar) con medios. `directo`: ya tenía permiso. */
+  const entrarConMedios = useCallback(async (directo: boolean) => {
     const id = ++pedido.current;
-    setFase({ fase: 'pidiendo' });
+    setFase(directo ? { fase: 'entrando' } : { fase: 'pidiendo' });
     const resultado = await obtenerMedios();
     if (id !== pedido.current) {
       // Canceló o salió de la sala mientras el navegador preguntaba.
@@ -147,16 +153,40 @@ export function useLlamada(roomId: string, sesion: number) {
       tieneCamara: resultado.camara,
       tieneMicrofono: resultado.microfono,
     });
+    guardarEleccion(uid, 'medios');
+    setEntradaDirecta(directo);
     setIntento((n) => n + 1);
-  }, []);
+  }, [uid]);
 
-  /** «Entrar solo con el chat»: no transmite, pero ve y escucha a los demás. */
-  const soloChat = useCallback(() => {
+  /** «Activar cámara y micrófono». */
+  const activarMedios = useCallback(() => entrarConMedios(false), [entrarConMedios]);
+
+  const entrarSoloChat = useCallback(() => {
     pedido.current++;
     detenerMedios(streamActual.current);
     streamActual.current = null;
     setMedios(SIN_MEDIOS);
     setIntento((n) => n + 1);
+  }, []);
+
+  /** «Entrar solo con el chat»: no transmite, pero ve y escucha a los demás. Se recuerda para la próxima vez. */
+  const soloChat = useCallback(() => {
+    guardarEleccion(uid, 'chat');
+    entrarSoloChat();
+  }, [uid, entrarSoloChat]);
+
+  // Al entrar a la sala: directo si ya eligió solo el chat o si ya tiene permiso; si no, la pantalla previa.
+  useEffect(() => {
+    if (!uid) return;
+    let vigente = true;
+    void decidirEntrada(uid).then((entrada) => {
+      if (!vigente) return;
+      if (entrada === 'chat') entrarSoloChat();
+      else if (entrada === 'medios') void entrarConMedios(true);
+      else setFase((f) => (f.fase === 'preparando' ? { fase: 'previa' } : f));
+    });
+    return () => { vigente = false; };
+    // Solo al montar: después cada uno elige con los botones.
   }, []);
 
   /** «Cancelar» mientras el navegador pide permiso. */
@@ -194,6 +224,7 @@ export function useLlamada(roomId: string, sesion: number) {
 
   return {
     fase,
+    entradaDirecta,
     /** Ya eligió cómo entrar (con medios o solo con el chat): se muestran el chat y la cuadrícula. */
     dentro: enLlamada,
     medios,

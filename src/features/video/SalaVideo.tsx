@@ -46,6 +46,12 @@ export function SalaVideo({ llamada, yo, sala, notificarCopia }: SalaVideoProps)
   const titulo = useFocoAlCambiar(fase.fase);
   const miAvatar = <Avatar id={yo.avatar} iniciales={iniciales(yo.username)} className="size-20 text-2xl" />;
 
+  if (fase.fase === 'preparando') {
+    return (
+      <p className="mb-6 flex items-center gap-3 text-muted"><Spinner className="size-5" />Preparando el video…</p>
+    );
+  }
+
   if (fase.fase === 'previa' || fase.fase === 'pidiendo' || fase.fase === 'sin-medios') {
     const textoPropio = fase.fase === 'sin-medios' && fase.motivo === 'denegado'
       ? 'Sin permiso para usar la cámara'
@@ -159,7 +165,8 @@ function EnLlamada({ llamada, yo, sala, notificarCopia, miAvatar, titulo }: Sala
   const { fase, medios, participantes } = llamada;
   const idTitulo = useId();
   const total = participantes.length + 1;
-  const soloChat = !medios.stream;
+  // Mientras entra directo con cámara (todavía sin stream) no es «solo con el chat».
+  const soloChat = !medios.stream && llamada.dentro;
   const avisos = useAvisosLlamada(participantes, fase.fase === 'en-llamada');
 
   return (
