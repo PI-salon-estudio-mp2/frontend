@@ -72,13 +72,13 @@ describe('nombres en Participantes', () => {
 });
 
 describe('quién está hablando', () => {
-  it('marca el recuadro con borde amarillo y bocina, salvo si está silenciado', () => {
+  it('marca el recuadro con borde azul claro y bocina, salvo si está silenciado', () => {
     const { rerender, container } = render(<RecuadroVideo username="luis" stream={null} camara={false} microfono hablando />);
     expect(screen.getByRole('group').getAttribute('aria-label')).toContain('hablando');
-    expect(container.querySelector('.ring-accent-300')).toBeTruthy();
+    expect(container.querySelector('.ring-primary-300')).toBeTruthy();
     rerender(<RecuadroVideo username="luis" stream={null} camara={false} microfono={false} hablando />);
     expect(screen.getByRole('group').getAttribute('aria-label')).not.toContain('hablando');
-    expect(container.querySelector('.ring-accent-300')).toBeNull();
+    expect(container.querySelector('.ring-primary-300')).toBeNull();
   });
 
   it('en Participantes muestra la bocina junto a quien habla', () => {
