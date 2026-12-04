@@ -308,7 +308,7 @@ y el servidor de tiempo real solo reenvía la señalización. El contrato de eve
 | `SalaVideo.tsx` | «Antes de entrar», «Esperando tu permiso», permiso negado, solo con el chat y la llamada. |
 | `CuadriculaVideo.tsx` y `cuadricula.ts` | Cuadrícula que se acomoda a 1, 2, 3–4, 5–9 y 10 o más personas (US-09). |
 | `RecuadroVideo.tsx` | Recuadro de cada persona: video o avatar, nombre, micrófono apagado, conectando o «Reintentar». |
-| `hablando.ts` | Quién está hablando (Web Audio): borde amarillo y bocina tras ~300 ms de voz; se quita tras 1 s de silencio. |
+| `hablando.ts` | Quién está hablando (Web Audio): borde azul claro y bocina tras ~300 ms de voz; se quita tras 1 s de silencio. |
 | `entradaDirecta.ts` | Con el permiso ya dado se entra directo; si la última vez fue solo con el chat, se respeta. |
 
 En computador (≥ 1024 px) el video y el chat van lado a lado; en celular hay pestañas

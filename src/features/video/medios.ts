@@ -71,6 +71,43 @@ export function detenerMedios(stream: MediaStream | null | undefined) {
   stream?.getTracks().forEach((track) => track.stop());
 }
 
+/** Pide solo la cámara (al volver a encenderla: el permiso ya está dado, no sale el aviso). */
+export async function obtenerCamara(pedir: PedirMedios | null = pedirDelNavegador()): Promise<
+  { ok: true; pista: MediaStreamTrack } | { ok: false; motivo: MotivoSinMedios }
+> {
+  if (!pedir) return { ok: false, motivo: 'no-soportado' };
+  try {
+    const pista = (await pedir({ video: VIDEO })).getVideoTracks()[0];
+    return pista ? { ok: true, pista } : { ok: false, motivo: 'sin-dispositivos' };
+  } catch (error) {
+    return { ok: false, motivo: motivoDelError(error) };
+  }
+}
+
+/**
+ * Pista de video negra (un lienzo vacío) que ocupa el lugar de la cámara mientras está apagada: así la
+ * cámara se puede detener de verdad (se apaga la luz) sin cerrar las conexiones. null si el navegador
+ * no permite capturar un lienzo.
+ */
+export function pistaDeRelleno(): MediaStreamTrack | null {
+  try {
+    const lienzo = document.createElement('canvas');
+    lienzo.width = 16;
+    lienzo.height = 9;
+    lienzo.getContext('2d')?.fillRect(0, 0, lienzo.width, lienzo.height);
+    return lienzo.captureStream?.(1).getVideoTracks()[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Mensaje si no se pudo volver a encender la cámara. */
+export function textoCamaraNoEnciende(motivo: MotivoSinMedios) {
+  if (motivo === 'denegado') return 'Tu navegador bloqueó la cámara. Pulsa el candado junto a la dirección y permítela.';
+  if (motivo === 'ocupado') return 'No pudimos encender la cámara: otra aplicación la está usando. Ciérrala y vuelve a intentarlo.';
+  return 'No pudimos encender la cámara. Vuelve a intentarlo.';
+}
+
 /** Prende o apaga un tipo de pista sin renegociar (los demás dejan de ver o escuchar al instante). */
 export function habilitarPistas(stream: MediaStream | null | undefined, tipo: 'audio' | 'video', activo: boolean) {
   const pistas = tipo === 'audio' ? stream?.getAudioTracks() : stream?.getVideoTracks();

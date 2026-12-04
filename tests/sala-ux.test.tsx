@@ -72,13 +72,13 @@ describe('nombres en Participantes', () => {
 });
 
 describe('quién está hablando', () => {
-  it('marca el recuadro con borde amarillo y bocina, salvo si está silenciado', () => {
+  it('marca el recuadro con borde azul claro y bocina, salvo si está silenciado', () => {
     const { rerender, container } = render(<RecuadroVideo username="luis" stream={null} camara={false} microfono hablando />);
     expect(screen.getByRole('group').getAttribute('aria-label')).toContain('hablando');
-    expect(container.querySelector('.ring-accent-300')).toBeTruthy();
+    expect(container.querySelector('.ring-primary-300')).toBeTruthy();
     rerender(<RecuadroVideo username="luis" stream={null} camara={false} microfono={false} hablando />);
     expect(screen.getByRole('group').getAttribute('aria-label')).not.toContain('hablando');
-    expect(container.querySelector('.ring-accent-300')).toBeNull();
+    expect(container.querySelector('.ring-primary-300')).toBeNull();
   });
 
   it('en Participantes muestra la bocina junto a quien habla', () => {
@@ -94,6 +94,20 @@ describe('quién está hablando', () => {
     const [ana, luis] = screen.getAllByRole('listitem');
     expect(luis.textContent).toContain('hablando');
     expect(ana.textContent).not.toContain('hablando');
+  });
+});
+
+describe('recuadros pequeños en celular', () => {
+  it('el nombre se lee completo (sin «…») y el texto de estado se oculta fuera de los recuadros grandes', () => {
+    render(
+      <RecuadroVideo esPropio username="thomas_herrera_par1" stream={null} camara={false} microfono={false} textoSinVideo="Solo con el chat" sinVideo={<span>TH</span>} />,
+    );
+    const nombre = screen.getByText('@thomas_herrera_par1 (tú)');
+    expect(nombre.className).not.toContain('truncate');
+    expect(nombre.className).toContain('wrap-anywhere');
+    const estado = screen.getByText('Solo con el chat');
+    expect(estado.className).toContain('hidden');
+    expect(estado.className).toContain('lg:@[19rem]:block'); // computador: igual que antes
   });
 });
 
