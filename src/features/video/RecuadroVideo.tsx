@@ -48,14 +48,17 @@ export function RecuadroVideo({
   const marcarHablando = hablando && microfono && estado === 'conectado';
   const mostrarVideo = estado === 'conectado' && camara && tieneVideoActivo(stream);
 
+  // Al encender la cámara otra vez la pista de video es nueva (la anterior se detuvo): se vuelve a asignar.
+  const pistaVideo = stream?.getVideoTracks?.()[0]?.id;
   useEffect(() => {
     const el = video.current;
     if (!el) return;
     if (el.srcObject !== stream) el.srcObject = stream;
+    else if (stream) { el.srcObject = null; el.srcObject = stream; }
     if (!stream) return;
     // Algunos celulares no dejan reproducir sonido sin un toque: se ofrece un botón.
     el.play().then(() => setSonidoBloqueado(false), () => setSonidoBloqueado(!esPropio));
-  }, [stream, esPropio]);
+  }, [stream, esPropio, pistaVideo]);
 
   const etiqueta = [
     `Video de ${nombre}${esPropio ? ' (tú)' : ''}`,

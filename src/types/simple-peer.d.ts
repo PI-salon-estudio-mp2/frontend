@@ -16,6 +16,8 @@ declare module 'simple-peer/simplepeer.min.js' {
 
   export interface Instance {
     signal(data: SignalData): void;
+    /** Cambia una pista que se envía por otra (o por null) sin renegociar. */
+    replaceTrack(anterior: MediaStreamTrack, nueva: MediaStreamTrack, stream: MediaStream): void;
     destroy(error?: Error): void;
     readonly destroyed: boolean;
     on(evento: 'signal', fn: (data: SignalData) => void): this;

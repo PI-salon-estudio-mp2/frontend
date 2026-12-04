@@ -20,6 +20,8 @@ class PeerFalso {
     (this.handlers.get(evento) ?? []).forEach((fn) => fn(...args));
   }
   signal(d: unknown) { this.recibidas.push(d); }
+  cambios: [unknown, unknown, unknown][] = [];
+  replaceTrack(anterior: unknown, nueva: unknown, stream: unknown) { this.cambios.push([anterior, nueva, stream]); }
   destroy() {
     if (this.destroyed) return;
     this.destroyed = true;
@@ -27,7 +29,7 @@ class PeerFalso {
   }
 }
 
-function montar(respuestaJoin: unknown = { ok: true, data: { peers: [] } }, esperaMs = 1_000) {
+function montar(respuestaJoin: unknown = { ok: true, data: { peers: [] } }, esperaMs = 1_000, streamLocal: MediaStream | null = null) {
   const enviados: { evento: string; datos: Record<string, unknown> }[] = [];
   const oyentes = new Map<string, (d: unknown) => void>();
   const peers: PeerFalso[] = [];
@@ -53,7 +55,7 @@ function montar(respuestaJoin: unknown = { ok: true, data: { peers: [] } }, espe
       return p as never;
     },
     iceServers: ICE_RESPALDO,
-    streamLocal: null,
+    streamLocal,
     medios: { camara: true, microfono: true },
     alCambiar: (lista) => { ultimos = lista; },
     esperaMs,
@@ -229,5 +231,23 @@ describe('Datos del servidor de video', () => {
     expect(leerSenal({ from: 'A', signal: { c: 'c1', d: { type: 'offer' } } })).toEqual({ from: 'A', signal: { c: 'c1', d: { type: 'offer' } } });
     expect(leerSenal({ from: 'A', signal: { type: 'offer' } })).toBeNull();
     expect(leerSenal({ signal: { c: 'c1', d: {} } })).toBeNull();
+  });
+});
+
+describe('Apagar la cámara de verdad', () => {
+  it('cambia la pista de video en todas las conexiones abiertas, sin renegociar', async () => {
+    const stream = {} as MediaStream;
+    const camara = { kind: 'video', id: 'camara' } as MediaStreamTrack;
+    const negra = { kind: 'video', id: 'negra' } as MediaStreamTrack;
+    const m = montar({ ok: true, data: { peers: [peer('B'), peer('C')] } }, 1_000, stream);
+    await m.gestor.entrar();
+    expect(m.peers[0].opciones.stream).toBe(stream);
+    m.peers[1].destroy(); // C se cayó: ya no se le cambia nada
+    m.gestor.cambiarPista(camara, negra);
+    expect(m.peers[0].cambios).toEqual([[camara, negra, stream]]);
+    expect(m.peers[1].cambios).toEqual([]);
+    m.gestor.salir();
+    m.gestor.cambiarPista(negra, camara);
+    expect(m.peers[0].cambios).toHaveLength(1);
   });
 });
