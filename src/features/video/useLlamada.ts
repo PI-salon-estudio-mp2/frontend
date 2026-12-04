@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTiempoRealOpcional, type SocketApp } from '../tiempo-real/contexto';
 import type { ErrorTiempoReal, Respuesta } from '../tiempo-real/contrato';
 import { leerIceServers, MENSAJES_VIDEO, type EstadoMedios } from './contratoVideo';
+import { useHablando } from './hablando';
 import { GestorLlamada, type CanalVideo, type ParticipanteVideo } from './gestorLlamada';
 import { detenerMedios, habilitarPistas, obtenerMedios, type MotivoSinMedios } from './medios';
 
@@ -185,12 +186,19 @@ export function useLlamada(roomId: string, sesion: number) {
   const reintentarPeer = useCallback((peerId: string) => gestor.current?.reintentar(peerId), []);
   const reintentarLlamada = useCallback(() => setIntento((n) => n + 1), []);
 
+  /** Quién está hablando: «yo» o el peerId de cada participante. */
+  const hablando = useHablando([
+    { id: 'yo', stream: medios.stream, silenciado: !medios.microfono },
+    ...participantes.map((p) => ({ id: p.peerId, stream: p.stream, silenciado: !p.microfono })),
+  ]);
+
   return {
     fase,
     /** Ya eligió cómo entrar (con medios o solo con el chat): se muestran el chat y la cuadrícula. */
     dentro: enLlamada,
     medios,
     participantes,
+    hablando,
     activarMedios,
     soloChat,
     cancelar,

@@ -10,10 +10,12 @@ interface ParticipantesProps {
   anfitrionUid: string;
   /** US-09 · Cámara y micrófono de quienes están en el video (por uid). */
   medios?: Map<string, EstadoMedios>;
+  /** Uids de quienes están hablando ahora. */
+  hablando?: ReadonlySet<string>;
 }
 
 /** Lista de quienes están conectados ahora en la sala (US-10). El anfitrión y «tú» van primero. */
-export function Participantes({ presentes, miUid, anfitrionUid, medios }: ParticipantesProps) {
+export function Participantes({ presentes, miUid, anfitrionUid, medios, hablando }: ParticipantesProps) {
   const idTitulo = useId();
   const ordenados = [...presentes].sort((a, b) => {
     const peso = (u: UsuarioConectado) => (u.uid === anfitrionUid ? 0 : u.uid === miUid ? 1 : 2);
@@ -48,7 +50,7 @@ export function Participantes({ presentes, miUid, anfitrionUid, medios }: Partic
                   </span>
                 )}
               </span>
-              <EstadoMediosParticipante medios={medios?.get(u.uid)} />
+              <EstadoMediosParticipante medios={medios?.get(u.uid)} hablando={!!hablando?.has(u.uid)} />
               <span className="sr-only">, conectado</span>
             </li>
           ))}
@@ -59,14 +61,16 @@ export function Participantes({ presentes, miUid, anfitrionUid, medios }: Partic
 }
 
 /** Íconos de micrófono y cámara apagados (con texto para el lector de pantalla). */
-function EstadoMediosParticipante({ medios }: { medios?: EstadoMedios }) {
-  if (!medios || (medios.camara && medios.microfono)) return null;
+function EstadoMediosParticipante({ medios, hablando }: { medios?: EstadoMedios; hablando: boolean }) {
+  const habla = hablando && !!medios?.microfono;
+  if (!medios || (medios.camara && medios.microfono && !habla)) return null;
   return (
     <span className="flex shrink-0 items-center gap-1 text-muted">
+      {habla && <Icon name="volume" className="size-4 text-primary-700" />}
       {!medios.microfono && <Icon name="micOff" className="size-4" />}
       {!medios.camara && <Icon name="videoOff" className="size-4" />}
       <span className="sr-only">
-        {[!medios.microfono && ', micrófono apagado', !medios.camara && ', cámara apagada'].filter(Boolean).join('')}
+        {[habla && ', hablando', !medios.microfono && ', micrófono apagado', !medios.camara && ', cámara apagada'].filter(Boolean).join('')}
       </span>
     </span>
   );

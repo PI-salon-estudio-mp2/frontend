@@ -23,7 +23,7 @@ const iniciales = (username: string) => username.slice(0, 2).toUpperCase() || '?
  * micrófono están apagados y, sin cámara, el avatar. Con una sola persona invita a compartir el ID.
  */
 export function CuadriculaVideo({ llamada, yo, sala, miAvatar, notificarCopia }: CuadriculaVideoProps) {
-  const { medios, participantes, reintentarPeer } = llamada;
+  const { medios, participantes, reintentarPeer, hablando } = llamada;
   const total = participantes.length + 1;
   const ancho = anchoRecuadro(total);
 
@@ -35,6 +35,7 @@ export function CuadriculaVideo({ llamada, yo, sala, miAvatar, notificarCopia }:
         stream={medios.stream}
         camara={medios.camara}
         microfono={medios.microfono}
+        hablando={hablando.has('yo')}
         sinVideo={miAvatar}
         textoSinVideo={medios.stream ? 'Cámara apagada' : 'Solo con el chat'}
         className={ancho}
@@ -46,6 +47,7 @@ export function CuadriculaVideo({ llamada, yo, sala, miAvatar, notificarCopia }:
           stream={p.stream}
           camara={p.camara}
           microfono={p.microfono}
+          hablando={hablando.has(p.peerId)}
           estado={p.estado}
           sinVideo={<Avatar id={p.avatar} iniciales={iniciales(p.username)} className="size-20 text-2xl" />}
           textoSinVideo="Cámara apagada"
