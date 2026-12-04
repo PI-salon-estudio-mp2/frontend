@@ -9,7 +9,7 @@ interface RecuadroVideoProps {
   stream: MediaStream | null;
   camara: boolean;
   microfono: boolean;
-  /** Está hablando ahora: borde amarillo y bocina junto al nombre. */
+  /** Está hablando ahora: borde azul claro y bocina junto al nombre. */
   hablando?: boolean;
   /** Solo para los demás: si la conexión P2P está lista, conectando o falló. */
   estado?: EstadoPeer;
@@ -133,15 +133,16 @@ export function RecuadroVideo({
         </button>
       )}
 
-      {/* Quien habla: borde de 3 px en amarillo (buen contraste sobre el fondo oscuro), encima del video. */}
+      {/* Quien habla: borde de 3 px en azul claro (primary-300, contraste 6,7:1 sobre el fondo oscuro;
+          el azul de los botones, primary-600, casi no se ve ahí: 2,3:1). Va encima del video. */}
       {marcarHablando && (
-        <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 rounded-2xl ring-[3px] ring-accent-300 ring-inset" />
+        <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 rounded-2xl ring-[3px] ring-primary-300 ring-inset" />
       )}
 
       <p className="absolute bottom-3 left-3 flex max-w-[calc(100%-1.5rem)] items-center gap-1.5 rounded-lg bg-ink/85 px-2.5 py-1 text-sm font-bold">
         {!microfono && estado === 'conectado' && <Icon name="micOff" className="size-4 shrink-0" />}
         {/* La bocina repite la señal del borde: no depende solo del color (WCAG 1.4.1). */}
-        {marcarHablando && <Icon name="volume" className="size-4 shrink-0 text-accent-300" />}
+        {marcarHablando && <Icon name="volume" className="size-4 shrink-0 text-primary-300" />}
         <span className="truncate">{nombre}{esPropio && ' (tú)'}</span>
       </p>
     </div>

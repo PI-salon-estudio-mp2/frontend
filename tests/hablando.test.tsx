@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DetectorHablando, MS_PARA_MARCAR, MS_PARA_QUITAR, volumenRms } from '../src/features/video/hablando';
+import { DetectorHablando, MS_PARA_MARCAR, MS_PARA_QUITAR, UMBRAL_VOLUMEN, volumenRms } from '../src/features/video/hablando';
 
 /** Pasa por el detector un volumen fijo durante `ms`, en pasos de 100 ms (como el hook). Devuelve el último resultado. */
 function durante(d: DetectorHablando, desde: number, ms: number, volumen: number, silenciado = false) {
@@ -9,9 +9,15 @@ function durante(d: DetectorHablando, desde: number, ms: number, volumen: number
 }
 
 describe('quién está hablando', () => {
-  it('calcula el volumen RMS: 128 es silencio', () => {
-    expect(volumenRms(new Uint8Array(256).fill(128))).toBe(0);
-    expect(volumenRms(Uint8Array.from({ length: 256 }, (_, i) => (i % 2 ? 0 : 255)))).toBeGreaterThan(0.9);
+  it('calcula el volumen RMS: 0 es silencio', () => {
+    expect(volumenRms(new Float32Array(256))).toBe(0);
+    expect(volumenRms(Float32Array.from({ length: 256 }, (_, i) => (i % 2 ? -1 : 1)))).toBe(1);
+  });
+
+  it('la voz normal (≈ −35 dB) supera el umbral y el ruido de fondo (≈ −55 dB) no', () => {
+    const onda = (amplitud: number) => Float32Array.from({ length: 512 }, (_, i) => amplitud * Math.sin(i / 5));
+    expect(volumenRms(onda(0.025))).toBeGreaterThan(UMBRAL_VOLUMEN);
+    expect(volumenRms(onda(0.0025))).toBeLessThan(UMBRAL_VOLUMEN);
   });
 
   it('marca a quien habla tras ~300 ms y en menos de 1 s', () => {
