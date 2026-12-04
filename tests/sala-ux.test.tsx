@@ -97,6 +97,20 @@ describe('quién está hablando', () => {
   });
 });
 
+describe('recuadros pequeños en celular', () => {
+  it('el nombre se lee completo (sin «…») y el texto de estado se oculta fuera de los recuadros grandes', () => {
+    render(
+      <RecuadroVideo esPropio username="thomas_herrera_par1" stream={null} camara={false} microfono={false} textoSinVideo="Solo con el chat" sinVideo={<span>TH</span>} />,
+    );
+    const nombre = screen.getByText('@thomas_herrera_par1 (tú)');
+    expect(nombre.className).not.toContain('truncate');
+    expect(nombre.className).toContain('wrap-anywhere');
+    const estado = screen.getByText('Solo con el chat');
+    expect(estado.className).toContain('hidden');
+    expect(estado.className).toContain('lg:@[19rem]:block'); // computador: igual que antes
+  });
+});
+
 describe('pestañas de la sala en celular', () => {
   const mensaje = (id: string, autorUid: string): Mensaje => ({
     id, salaId: 'AZA-04K', autorUid, autorUsername: autorUid, texto: 'Hola', creadoEn: '2026-12-03T20:00:00.000Z',
