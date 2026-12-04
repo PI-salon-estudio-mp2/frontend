@@ -62,6 +62,8 @@ function montar(ruta: string = RUTAS.panel) {
 beforeEach(() => {
   pedir.mockReset();
   vi.stubGlobal('fetch', pedir);
+  // La sala recuerda si la última vez se entró solo con el chat: cada prueba empieza de cero.
+  localStorage.clear();
 });
 
 afterEach(() => {

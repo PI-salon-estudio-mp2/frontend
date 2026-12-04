@@ -37,7 +37,7 @@ export function CuadriculaVideo({ llamada, yo, sala, miAvatar, notificarCopia }:
         microfono={medios.microfono}
         hablando={hablando.has('yo')}
         sinVideo={miAvatar}
-        textoSinVideo={medios.stream ? 'Cámara apagada' : 'Solo con el chat'}
+        textoSinVideo={medios.stream ? 'Cámara apagada' : llamada.dentro ? 'Solo con el chat' : 'Encendiendo tu cámara…'}
         className={ancho}
       />
       {participantes.map((p) => (
