@@ -16,8 +16,12 @@ interface CuadriculaVideoProps {
 }
 
 const iniciales = (username: string) => username.slice(0, 2).toUpperCase() || '?';
-/** Avatar dentro de un recuadro: más pequeño si el recuadro es angosto (celular con 3 o más). */
-export const AVATAR_RECUADRO = 'size-10 text-sm @[18rem]:size-20 @[18rem]:text-2xl';
+/**
+ * Avatar dentro de un recuadro de la llamada. Celular y recuadros pequeños: mediano (40 px); en un
+ * recuadro muy bajo se achica a lo que deje el nombre (max-h-full con aspect-square). Recuadros
+ * grandes de computador (≥ 19 rem de ancho): grande, como antes.
+ */
+export const AVATAR_RECUADRO = 'h-10 max-h-full w-auto aspect-square overflow-hidden text-sm lg:@[19rem]:h-20 lg:@[19rem]:text-2xl';
 
 /**
  * US-09 · Cuadrícula de la llamada: se reorganiza según cuántas personas hay (cuadricula.ts), sin

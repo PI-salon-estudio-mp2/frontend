@@ -47,6 +47,8 @@ export function SalaVideo({ llamada, yo, sala, notificarCopia, controlesFuera = 
   const { fase } = llamada;
   const titulo = useFocoAlCambiar(fase.fase);
   const miAvatar = <Avatar id={yo.avatar} iniciales={iniciales(yo.username)} className={AVATAR_RECUADRO} />;
+  // Antes de entrar el recuadro es grande también en celular: avatar grande.
+  const miAvatarPrevio = <Avatar id={yo.avatar} iniciales={iniciales(yo.username)} className="size-20 text-2xl" />;
 
   if (fase.fase === 'preparando') {
     return (
@@ -60,7 +62,7 @@ export function SalaVideo({ llamada, yo, sala, notificarCopia, controlesFuera = 
       : 'Tu cámara todavía está apagada';
     return (
       <Card className="mb-6 grid items-center gap-6 p-5! sm:p-6! lg:grid-cols-2 lg:gap-10">
-        <RecuadroPrevio username={yo.username} texto={textoPropio} avatar={miAvatar} />
+        <RecuadroPrevio username={yo.username} texto={textoPropio} avatar={miAvatarPrevio} />
         <div>
           {fase.fase === 'previa' && <AntesDeEntrar llamada={llamada} titulo={titulo} />}
           {fase.fase === 'pidiendo' && <EsperandoPermiso llamada={llamada} titulo={titulo} />}
@@ -77,7 +79,7 @@ export function SalaVideo({ llamada, yo, sala, notificarCopia, controlesFuera = 
 
 function RecuadroPrevio({ username, texto, avatar }: { username: string; texto: string; avatar: ReactNode }) {
   return (
-    <div className="@container relative grid aspect-video place-items-center overflow-hidden rounded-2xl bg-ink p-4 text-center text-white">
+    <div className="relative grid aspect-video place-items-center overflow-hidden rounded-2xl bg-ink p-4 text-center text-white">
       <div className="flex flex-col items-center gap-3">
         {avatar}
         <p className="text-sm text-white/80">{texto}</p>

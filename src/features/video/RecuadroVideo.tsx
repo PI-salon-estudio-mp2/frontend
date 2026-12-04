@@ -83,46 +83,6 @@ export function RecuadroVideo({
         className={`absolute inset-0 size-full bg-[#2c3360] object-contain ${esPropio ? '-scale-x-100' : ''} ${mostrarVideo ? '' : 'invisible'}`}
       />
 
-      {!mostrarVideo && (
-        // pb-10: el contenido queda centrado encima de la etiqueta del nombre, sin taparla.
-        <div className="absolute inset-0 grid place-items-center p-2 pb-10 text-center @[18rem]:p-4 @[18rem]:pb-10">
-          {estado === 'conectando' && (
-            <div className="flex flex-col items-center gap-1 @[18rem]:gap-3">
-              <Spinner className="size-5 text-white @[18rem]:size-7" />
-              {/* En un recuadro pequeño basta el indicador: el nombre ya está en la etiqueta. */}
-              <p className="hidden font-bold @[18rem]:block">Conectando con {nombre}…</p>
-            </div>
-          )}
-          {estado === 'fallida' && (
-            <div className="flex max-w-sm flex-col items-center gap-1 @[18rem]:gap-2">
-              <Icon name="alert" className="hidden size-7 text-accent-300 @[18rem]:block" />
-              <p className="text-sm font-bold @[18rem]:text-base">
-                <span className="@[18rem]:hidden">No conectó</span>
-                <span className="hidden @[18rem]:inline">No pudimos conectar con {nombre}</span>
-              </p>
-              <p className="hidden text-sm text-white/80 @[18rem]:block">Puede ser la conexión a internet de alguno de los dos.</p>
-              {onReintentar && (
-                <button
-                  type="button"
-                  onClick={onReintentar}
-                  aria-label={`Reintentar la conexión con ${nombre}`}
-                  className="inline-flex min-h-9 cursor-pointer @[18rem]:mt-2 @[18rem]:min-h-10 items-center gap-2 rounded-xl bg-white px-4 text-sm font-bold text-ink hover:bg-primary-50"
-                >
-                  <Icon name="refresh" />
-                  Reintentar
-                </button>
-              )}
-            </div>
-          )}
-          {estado === 'conectado' && (
-            <div className="flex flex-col items-center gap-3">
-              {sinVideo}
-              {textoSinVideo && <p className="hidden text-sm text-white/80 @[18rem]:block">{textoSinVideo}</p>}
-            </div>
-          )}
-        </div>
-      )}
-
       {sonidoBloqueado && (
         <button
           type="button"
@@ -139,12 +99,56 @@ export function RecuadroVideo({
         <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 rounded-2xl ring-[3px] ring-primary-300 ring-inset" />
       )}
 
-      <p className="absolute bottom-3 left-3 flex max-w-[calc(100%-1.5rem)] items-center gap-1.5 rounded-lg bg-ink/85 px-2.5 py-1 text-sm font-bold">
-        {!microfono && estado === 'conectado' && <Icon name="micOff" className="size-4 shrink-0" />}
-        {/* La bocina repite la señal del borde: no depende solo del color (WCAG 1.4.1). */}
-        {marcarHablando && <Icon name="volume" className="size-4 shrink-0 text-primary-300" />}
-        <span className="truncate">{nombre}{esPropio && ' (tú)'}</span>
-      </p>
+      {/* Capa de encima: el estado (avatar, conectando o fallida) ocupa lo que deja la etiqueta del nombre.
+          Como van en columna, nunca se tapan: si el nombre ocupa dos líneas, el avatar se achica.
+          Celular y recuadros pequeños: avatar mediano y sin texto de estado (lo dicen el nombre y los íconos). */}
+      <div className="absolute inset-0 flex flex-col gap-1 p-2 text-center @[19rem]:gap-2 @[19rem]:p-3">
+        <div className="grid min-h-0 flex-1 place-items-center">
+          {!mostrarVideo && estado === 'conectando' && (
+            <div className="flex flex-col items-center gap-3">
+              <Spinner className="size-5 text-white @[19rem]:size-7" />
+              {/* En un recuadro pequeño basta el indicador: el nombre ya está en la etiqueta. */}
+              <p className="hidden font-bold lg:@[19rem]:block">Conectando con {nombre}…</p>
+            </div>
+          )}
+          {!mostrarVideo && estado === 'fallida' && (
+            <div className="flex max-w-sm flex-col items-center gap-1 @[19rem]:gap-2">
+              <Icon name="alert" className="hidden size-7 text-accent-300 lg:@[19rem]:block" />
+              <p className="hidden text-sm font-bold @[11rem]:block lg:@[19rem]:text-base">
+                <span className="lg:@[19rem]:hidden">No conectó</span>
+                <span className="hidden lg:@[19rem]:inline">No pudimos conectar con {nombre}</span>
+              </p>
+              <p className="hidden text-sm text-white/80 lg:@[19rem]:block">Puede ser la conexión a internet de alguno de los dos.</p>
+              {onReintentar && (
+                <button
+                  type="button"
+                  onClick={onReintentar}
+                  aria-label={`Reintentar la conexión con ${nombre}`}
+                  className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-xl bg-white px-3 text-xs font-bold text-ink hover:bg-primary-50 @[19rem]:min-h-10 @[19rem]:gap-2 @[19rem]:px-4 @[19rem]:text-sm lg:@[19rem]:mt-2"
+                >
+                  <Icon name="refresh" className="size-4" />
+                  Reintentar
+                </button>
+              )}
+            </div>
+          )}
+          {!mostrarVideo && estado === 'conectado' && (
+            <div className="flex size-full min-h-0 flex-col items-center justify-center gap-3 [container-type:size]">
+              {/* Si no queda alto ni para un avatar pequeño (28 px), se oculta: el nombre completo manda. */}
+              <div className="hidden [@container(min-height:1.75rem)]:contents">{sinVideo}</div>
+              {textoSinVideo && <p className="hidden text-sm text-white/80 lg:@[19rem]:block">{textoSinVideo}</p>}
+            </div>
+          )}
+        </div>
+
+        {/* El nombre se lee completo: hasta tres líneas (20 caracteres + «(tú)» en el celular más angosto), sin «…». */}
+        <p className="flex max-w-full shrink-0 items-center gap-1.5 self-start rounded-lg bg-ink/85 px-2 py-1 text-left text-xs font-bold @[19rem]:px-2.5 @[19rem]:text-sm">
+          {!microfono && estado === 'conectado' && <Icon name="micOff" className="size-4 shrink-0" />}
+          {/* La bocina repite la señal del borde: no depende solo del color (WCAG 1.4.1). */}
+          {marcarHablando && <Icon name="volume" className="size-4 shrink-0 text-primary-300" />}
+          <span className="line-clamp-3 min-w-0 wrap-anywhere">{nombre}{esPropio && ' (tú)'}</span>
+        </p>
+      </div>
     </div>
   );
 }
