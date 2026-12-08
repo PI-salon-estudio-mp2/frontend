@@ -104,3 +104,23 @@ Peer = { peerId: string; uid: string; username: string; avatar: string; camara: 
 | El servidor no responde `rtc:config` | Usa un STUN público (sin TURN, puede fallar entre redes distintas) |
 | El servidor no responde `rtc:join` | «El video no está disponible ahora» con «Reintentar»; el chat sigue funcionando |
 | Sale de la sala | Se cierran las conexiones y se **apagan la cámara y el micrófono** (se apaga la luz de la cámara) |
+
+
+## 6. Sprint 5 · US-13 · Control de estados de audio y video
+
+No hay eventos nuevos: el estado de cámara y micrófono sigue viajando con `rtc:join` (ack `peers`),
+`rtc:peer-joined` y `media:state` (secciones 2 y 3). Lo que cambia es lo que el frontend hace con él.
+
+| Caso | Qué pasa | Qué ven los demás |
+|---|---|---|
+| «Silenciar» | La pista de audio se pausa (`enabled = false`) y se envía `media:state` | Ícono de micrófono tachado y «micrófono apagado» en el recuadro y en Participantes |
+| «Apagar cámara» | La cámara se detiene de verdad (se apaga la luz), se envía un video negro con `replaceTrack` y `media:state` | Avatar, ícono de cámara tachada y «cámara apagada» |
+| Llegada tardía | El estado de cada uno viene en el ack de `rtc:join` (`peers[].camara` y `peers[].microfono`) | El estado correcto desde el primer momento, sin esperar un `media:state` |
+| El micrófono se desconecta en plena llamada | La pista termina sola (`ended`): se marca `microfono: false` y `tieneMicrofono: false`, se avisa con `media:state` y sale el aviso «Tu micrófono dejó de funcionar…» | Micrófono tachado |
+| La cámara se desconecta en plena llamada | Igual que «Apagar cámara», más el aviso «Tu cámara dejó de funcionar…» | Cámara tachada (no se quedan con un video congelado) |
+| No se puede volver a encender la cámara (ocupada o bloqueada) | La cámara sigue apagada y sale el motivo bajo los botones | Sin cambios |
+
+Accesibilidad: los botones tienen un texto que dice la acción («Silenciar», «Activar micrófono»,
+«Apagar cámara», «Encender cámara»), por eso no llevan `aria-pressed`; una región `role="status"` anuncia
+«Micrófono silenciado. Cámara encendida.» al cambiar. Los íconos tachados siempre van con texto para el
+lector de pantalla (WCAG 1.4.1).
