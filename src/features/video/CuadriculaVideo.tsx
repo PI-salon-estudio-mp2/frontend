@@ -3,6 +3,7 @@ import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { Avatar } from '../auth/Avatar';
 import { anchoRecuadro } from './cuadricula';
+import type { ParticipanteVideo } from './gestorLlamada';
 import { RecuadroVideo } from './RecuadroVideo';
 import type { Llamada } from './SalaVideo';
 
@@ -23,44 +24,73 @@ const iniciales = (username: string) => username.slice(0, 2).toUpperCase() || '?
  */
 export const AVATAR_RECUADRO = 'h-10 max-h-full w-auto aspect-square overflow-hidden text-sm lg:@[19rem]:h-20 lg:@[19rem]:text-2xl';
 
+/** US-14 · Mientras alguien presenta, los demás recuadros son pequeños y van en una fila debajo de la pantalla. */
+const ANCHO_PRESENTACION = 'w-[calc(50%-0.5rem)] sm:w-[calc(33.333%-0.667rem)] lg:w-[calc(25%-0.75rem)]';
+
 /**
  * US-09 · Cuadrícula de la llamada: se reorganiza según cuántas personas hay (cuadricula.ts), sin
  * deformar el video, en computador y celular. Cada recuadro muestra el nombre, si la cámara o el
  * micrófono están apagados y, sin cámara, el avatar. Con una sola persona invita a compartir el ID.
+ * US-14 · Si alguien comparte su pantalla, esa pantalla es el recuadro principal (ancho completo) y los
+ * demás pasan a una fila de recuadros pequeños.
  */
 export function CuadriculaVideo({ llamada, yo, sala, miAvatar, notificarCopia }: CuadriculaVideoProps) {
-  const { medios, participantes, reintentarPeer, hablando } = llamada;
+  const { medios, participantes, reintentarPeer, hablando, presentando, presentador } = llamada;
   const total = participantes.length + 1;
-  const ancho = anchoRecuadro(total);
 
+  const recuadroPropio = (className: string) => (
+    <RecuadroVideo
+      esPropio
+      username={yo.username}
+      stream={medios.stream}
+      camara={medios.camara || !!presentando}
+      microfono={medios.microfono}
+      hablando={hablando.has('yo')}
+      presentando={!!presentando}
+      sinVideo={miAvatar}
+      textoSinVideo={medios.stream ? 'Cámara apagada' : llamada.dentro ? 'Solo con el chat' : 'Encendiendo tu cámara…'}
+      className={className}
+    />
+  );
+  const recuadroDe = (p: ParticipanteVideo, className: string) => (
+    <RecuadroVideo
+      key={p.peerId}
+      username={p.username}
+      stream={p.stream}
+      camara={p.camara}
+      microfono={p.microfono}
+      hablando={hablando.has(p.peerId)}
+      presentando={p.presentando}
+      estado={p.estado}
+      sinVideo={<Avatar id={p.avatar} iniciales={iniciales(p.username)} className={AVATAR_RECUADRO} />}
+      textoSinVideo="Cámara apagada"
+      onReintentar={() => reintentarPeer(p.peerId)}
+      className={className}
+    />
+  );
+
+  // Alguien presenta: su pantalla va arriba, grande (la mía si soy yo), y los demás debajo, pequeños.
+  const principal = presentando ? recuadroPropio('w-full') : presentador ? recuadroDe(presentador, 'w-full') : null;
+  if (principal) {
+    const otros = participantes.filter((p) => presentando || p.peerId !== presentador?.peerId);
+    return (
+      <div className="mt-4 space-y-4">
+        {principal}
+        {(!presentando || otros.length > 0) && (
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            {!presentando && recuadroPropio(ANCHO_PRESENTACION)}
+            {otros.map((p) => recuadroDe(p, ANCHO_PRESENTACION))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const ancho = anchoRecuadro(total);
   return (
     <div className="mt-4 flex flex-wrap items-center justify-center gap-4">
-      <RecuadroVideo
-        esPropio
-        username={yo.username}
-        stream={medios.stream}
-        camara={medios.camara}
-        microfono={medios.microfono}
-        hablando={hablando.has('yo')}
-        sinVideo={miAvatar}
-        textoSinVideo={medios.stream ? 'Cámara apagada' : llamada.dentro ? 'Solo con el chat' : 'Encendiendo tu cámara…'}
-        className={ancho}
-      />
-      {participantes.map((p) => (
-        <RecuadroVideo
-          key={p.peerId}
-          username={p.username}
-          stream={p.stream}
-          camara={p.camara}
-          microfono={p.microfono}
-          hablando={hablando.has(p.peerId)}
-          estado={p.estado}
-          sinVideo={<Avatar id={p.avatar} iniciales={iniciales(p.username)} className={AVATAR_RECUADRO} />}
-          textoSinVideo="Cámara apagada"
-          onReintentar={() => reintentarPeer(p.peerId)}
-          className={ancho}
-        />
-      ))}
+      {recuadroPropio(ancho)}
+      {participantes.map((p) => recuadroDe(p, ancho))}
       {total === 1 && <SoloTu sala={sala} notificarCopia={notificarCopia} />}
     </div>
   );

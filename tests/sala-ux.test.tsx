@@ -24,6 +24,9 @@ function llamadaDePrueba(cambios: Partial<Llamada> = {}): Llamada {
     alternarCamara: vi.fn(),
     reintentarPeer: vi.fn(),
     reintentarLlamada: vi.fn(),
+    presentando: false,
+    compartirPantalla: vi.fn(),
+    dejarDeCompartir: vi.fn(),
     ...cambios,
   } as Llamada;
 }
@@ -168,5 +171,56 @@ describe('estado tachado y avisos de dispositivo (US-13)', () => {
     const aviso = 'Tu micrófono dejó de funcionar. Revisa que esté conectado y pulsa «Activar micrófono».';
     render(<ControlesLlamada llamada={llamadaDePrueba({ avisoMicrofono: aviso })} />);
     expect(screen.getByRole('alert').textContent).toBe(aviso);
+  });
+});
+
+
+describe('compartir pantalla (US-14)', () => {
+  it('«Compartir pantalla» inicia la presentación', () => {
+    const llamada = llamadaDePrueba();
+    render(<ControlesLlamada llamada={llamada} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Compartir pantalla' }));
+    expect(llamada.compartirPantalla).toHaveBeenCalled();
+  });
+
+  it('sin soporte (o sin cámara) el botón queda deshabilitado y la explicación se lee debajo', () => {
+    const razon = 'Tu navegador no permite compartir pantalla. Usa Chrome, Edge o Firefox en un computador.';
+    const llamada = llamadaDePrueba({ sinPantalla: razon });
+    render(<ControlesLlamada llamada={llamada} />);
+    const boton = screen.getByRole('button', { name: 'Compartir pantalla' }) as HTMLButtonElement;
+    expect(boton.disabled).toBe(true);
+    expect(screen.getByText(razon).id).toBe(boton.getAttribute('aria-describedby'));
+    fireEvent.click(boton);
+    expect(llamada.compartirPantalla).not.toHaveBeenCalled();
+  });
+
+  it('mientras presenta: «Dejar de compartir», la cámara no se usa y el lector lo anuncia', () => {
+    const llamada = llamadaDePrueba({
+      presentando: true,
+      medios: { stream: {} as MediaStream, camara: false, microfono: true, tieneCamara: true, tieneMicrofono: true },
+    });
+    render(<ControlesLlamada llamada={llamada} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Dejar de compartir' }));
+    expect(llamada.dejarDeCompartir).toHaveBeenCalled();
+    expect((screen.getByRole('button', { name: 'Encender cámara' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('Mientras compartes tu pantalla, tu cámara no se usa.')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('Micrófono activado. Cámara apagada. Estás presentando tu pantalla.');
+  });
+
+  it('el aviso de que no se pudo compartir sale en la región de alertas', () => {
+    render(<ControlesLlamada llamada={llamadaDePrueba({ avisoPantalla: 'No pudimos compartir tu pantalla. Vuelve a intentarlo.' })} />);
+    expect(screen.getByRole('alert').textContent).toBe('No pudimos compartir tu pantalla. Vuelve a intentarlo.');
+  });
+
+  it('el recuadro de quien presenta lo dice con texto y con ícono, y su pantalla no se refleja como espejo', () => {
+    const { container } = render(<RecuadroVideo esPropio username="ana" stream={null} camara microfono presentando />);
+    expect(screen.getByRole('group').getAttribute('aria-label')).toBe('Video de @ana (tú), presentando su pantalla');
+    expect(container.querySelectorAll('p svg')).toHaveLength(1);
+    expect(container.querySelector('video')?.className).not.toContain('-scale-x-100');
+  });
+
+  it('la cámara propia sí se refleja como espejo cuando no presenta', () => {
+    const { container } = render(<RecuadroVideo esPropio username="ana" stream={null} camara microfono />);
+    expect(container.querySelector('video')?.className).toContain('-scale-x-100');
   });
 });

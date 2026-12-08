@@ -159,3 +159,77 @@ export const TEXTOS_SIN_MEDIOS: Record<MotivoSinMedios, { titulo: string; detall
     detalle: 'Revisa que estén conectados y pulsa «Reintentar».',
   },
 };
+
+
+// ---------- US-14 · Compartir pantalla ----------
+
+/** cancelado: cerró el selector o no dio permiso (la sala queda igual, sin aviso). */
+export type MotivoPantalla = 'cancelado' | 'no-soportado' | 'ocupado' | 'desconocido';
+
+export type ResultadoPantalla =
+  | { ok: true; pista: MediaStreamTrack }
+  | { ok: false; motivo: MotivoPantalla };
+
+type PedirPantalla = (constraints: DisplayMediaStreamOptions) => Promise<MediaStream>;
+
+function pedirPantallaDelNavegador(): PedirPantalla | null {
+  const md = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
+  return md?.getDisplayMedia ? (c) => md.getDisplayMedia(c) : null;
+}
+
+/** ¿Este navegador permite compartir pantalla? (casi ningún celular lo permite). */
+export function soportaPantalla(): boolean {
+  return pedirPantallaDelNavegador() !== null;
+}
+
+/** Traduce el error de getDisplayMedia: cerrar el selector llega como NotAllowedError. */
+export function motivoDelErrorPantalla(error: unknown): MotivoPantalla {
+  const nombre = (error as { name?: unknown } | null)?.name;
+  switch (nombre) {
+    case 'NotAllowedError':
+    case 'PermissionDeniedError':
+    case 'AbortError':
+      return 'cancelado';
+    case 'NotReadableError':
+    case 'TrackStartError':
+      return 'ocupado';
+    case 'TypeError':
+    case 'NotSupportedError':
+      return 'no-soportado';
+    default:
+      return 'desconocido';
+  }
+}
+
+/**
+ * Abre el selector del navegador y devuelve la pista de video de la pantalla elegida. Solo video: el
+ * audio de la llamada sigue siendo el micrófono. `pedir` se puede reemplazar en las pruebas.
+ */
+export async function obtenerPantalla(pedir: PedirPantalla | null = pedirPantallaDelNavegador()): Promise<ResultadoPantalla> {
+  if (!pedir) return { ok: false, motivo: 'no-soportado' };
+  try {
+    const stream = await pedir({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false });
+    const pista = stream.getVideoTracks()[0];
+    if (!pista) {
+      detenerMedios(stream);
+      return { ok: false, motivo: 'desconocido' };
+    }
+    // Son documentos, no películas: se prefiere texto nítido a movimiento fluido.
+    pista.contentHint = 'detail';
+    return { ok: true, pista };
+  } catch (error) {
+    return { ok: false, motivo: motivoDelErrorPantalla(error) };
+  }
+}
+
+export const TEXTOS_PANTALLA = {
+  'no-soportado': 'Tu navegador no permite compartir pantalla. Usa Chrome, Edge o Firefox en un computador.',
+  'sin-video': 'Para presentar, entra a la llamada con tu cámara y tu micrófono.',
+  ocupado: 'No pudimos capturar tu pantalla. Cierra lo que la esté grabando y vuelve a intentarlo.',
+  desconocido: 'No pudimos compartir tu pantalla. Vuelve a intentarlo.',
+} as const;
+
+/** Mensaje si no se pudo empezar a compartir; undefined si solo cerró el selector (no hay cambios ni aviso). */
+export function textoPantallaNoComparte(motivo: MotivoPantalla): string | undefined {
+  return motivo === 'cancelado' ? undefined : TEXTOS_PANTALLA[motivo];
+}

@@ -124,3 +124,59 @@ Accesibilidad: los botones tienen un texto que dice la acción («Silenciar», �
 «Apagar cámara», «Encender cámara»), por eso no llevan `aria-pressed`; una región `role="status"` anuncia
 «Micrófono silenciado. Cámara encendida.» al cambiar. Los íconos tachados siempre van con texto para el
 lector de pantalla (WCAG 1.4.1).
+
+
+## 7. Sprint 5 · US-14 · Compartir pantalla
+
+La pantalla viaja **por la misma conexión P2P de audio y video**: la pista de la pantalla reemplaza a la
+de la cámara con `replaceTrack` (sin renegociar y sin cortar la llamada). **No hay eventos nuevos en el
+servidor.** Lo único que hay que avisar es *quién presenta*, para que los demás pongan esa pantalla como
+recuadro principal; eso viaja por el **canal de datos** de cada conexión simple-peer.
+
+### 7.1 Mensaje del canal de datos
+
+```json
+{ "t": "pantalla", "on": true }
+```
+
+| Campo | Tipo | Significado |
+|---|---|---|
+| `t` | `"pantalla"` | Tipo de mensaje (se ignora todo lo que no sea este) |
+| `on` | `boolean` | `true` = empecé a compartir mi pantalla; `false` = dejé de compartirla |
+
+- Se envía a cada peer ya conectado cuando empiezo o dejo de presentar.
+- Si estoy presentando, se envía también **apenas se conecta** un peer nuevo (`connect`): así quien llega
+  tarde ve la presentación desde el primer momento.
+- Mientras presento, `media:state` sigue diciendo `camara: true` (para los demás el video está encendido,
+  es mi pantalla), así que no cambia el contrato del servidor.
+- Un mensaje mal formado o de más de 200 caracteres se descarta. Si se corta la conexión con un peer, deja
+  de figurar como «presentando».
+
+> **Decisión (Sprint 5):** como el servidor todavía no tiene un evento para esto, se usa el canal de datos
+> P2P. Si el BE Lead publica un evento (por ejemplo `screen:state` con `{ roomId, presentando }` y su
+> difusión `{ peerId, uid, presentando }`), solo hay que cambiar `anunciarPresentacion` y el `peer.on('data')`
+> de `gestorLlamada.ts`; la interfaz no cambia.
+
+### 7.2 Casos
+
+| Caso | Qué pasa | Qué ve el estudiante |
+|---|---|---|
+| «Compartir pantalla» | El navegador abre su selector. Al elegir, la pista de la pantalla reemplaza al video propio en todas las conexiones. Si la cámara estaba encendida se detiene de verdad (se apaga la luz) | «Estás presentando tu pantalla»; el botón pasa a «Dejar de compartir»; su recuadro principal es la pantalla (sin efecto espejo) |
+| Los demás | Reciben el mensaje `pantalla` y la pantalla ocupa el recuadro principal; los demás van en una fila pequeña | «@nombre está presentando su pantalla» (aviso y lector de pantalla) |
+| Detenerla desde la aplicación | Se envía un video negro y, si la cámara estaba encendida, se vuelve a encender (sin aviso de permiso). Si estaba apagada, sigue apagada | Vuelve la cuadrícula; «@nombre dejó de presentar» |
+| Detenerla desde el botón del navegador | La pista termina (`ended`) y pasa exactamente lo mismo que al detenerla desde la aplicación | Igual que arriba |
+| Cierra el selector sin elegir | No cambia nada en la sala ni se envía nada | Sin mensajes |
+| El navegador no permite compartir (casi todos los celulares) | El botón queda **deshabilitado** y la explicación se lee debajo | «Tu navegador no permite compartir pantalla. Usa Chrome, Edge o Firefox en un computador.» |
+| Entró solo con el chat | El botón queda deshabilitado (no hay un video que reemplazar) | «Para presentar, entra a la llamada con tu cámara y tu micrófono.» |
+| Entró sin cámara pero con micrófono | Se le envía un video negro desde el principio, así que sí puede presentar | Su recuadro muestra el avatar hasta que presenta |
+| Otra persona ya está presentando | El botón queda deshabilitado | «@nombre está presentando. Cuando termine, podrás compartir tu pantalla.» |
+| Mientras presenta | El botón de cámara queda deshabilitado (la cámara no se usa); el micrófono sigue funcionando | «Mientras compartes tu pantalla, tu cámara no se usa.» |
+| Sale de la sala o se reconecta | Se detiene la pantalla compartida. Al reconectar la llamada, se vuelve a avisar `pantalla` a los nuevos peers | — |
+| No se puede capturar la pantalla (ocupada, sin permiso del sistema…) | No cambia nada | «No pudimos compartir tu pantalla. Vuelve a intentarlo.» |
+
+### 7.3 Limitaciones conocidas
+
+- Se comparte solo el video de la pantalla; el audio de la llamada sigue siendo el micrófono.
+- En macOS el sistema pide un permiso aparte para grabar la pantalla; si no está dado, el navegador lo
+  reporta como si se hubiera cerrado el selector (no hay aviso).
+- Quien entra solo con el chat no puede presentar hasta que active su cámara y micrófono.

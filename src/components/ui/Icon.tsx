@@ -16,6 +16,8 @@ const PATHS = {
   chat: 'M21 12a8 8 0 01-11.6 7.14L4 20.5l1.36-5.4A8 8 0 1121 12z',
   video: 'M15 10l5-3v10l-5-3M4 6h11v12H4z',
   screen: 'M3 4h18v12H3zM8 20h8M12 16v4',
+  /** Pantalla tachada: «Dejar de compartir». */
+  screenOff: 'M3 4h18v12H3zM8 20h8M12 16v4M3 3l18 18',
   door: 'M14 3H6v18h8m-1-9h8m-3-3l3 3-3 3',
   lock: 'M6 11h12v10H6zM8 11V7a4 4 0 118 0v4',
   user: 'M20 21v-1.5a4.5 4.5 0 00-4.5-4.5h-7A4.5 4.5 0 004 19.5V21M12 11a4 4 0 100-8 4 4 0 000 8z',

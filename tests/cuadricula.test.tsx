@@ -4,7 +4,7 @@ import type { ParticipanteVideo } from '../src/features/video/gestorLlamada';
 import { avisosEntreListas } from '../src/features/video/useAvisosLlamada';
 
 const p = (peerId: string, username = peerId): ParticipanteVideo => ({
-  peerId, uid: `uid-${peerId}`, username, avatar: 'azul', camara: true, microfono: true, estado: 'conectado', stream: null,
+  peerId, uid: `uid-${peerId}`, username, avatar: 'azul', camara: true, microfono: true, estado: 'conectado', stream: null, presentando: false,
 });
 
 describe('Cuadrícula de participantes (US-09)', () => {
@@ -40,5 +40,23 @@ describe('Entradas y salidas de la llamada (US-09)', () => {
   it('no avisa cuando solo cambia el estado de alguien', () => {
     const conectando = { ...p('A'), estado: 'conectando' as const };
     expect(avisosEntreListas([conectando], [p('A')])).toEqual([]);
+  });
+});
+
+
+describe('Avisos de presentación (US-14)', () => {
+  it('avisa quién empieza a presentar y quién deja de hacerlo', () => {
+    const presentando = { ...p('A', 'luis'), presentando: true };
+    expect(avisosEntreListas([p('A', 'luis')], [presentando])).toEqual([
+      { titulo: '@luis está presentando su pantalla', mensaje: 'Su pantalla ocupa el recuadro principal.' },
+    ]);
+    expect(avisosEntreListas([presentando], [p('A', 'luis')])).toEqual([
+      { titulo: '@luis dejó de presentar', mensaje: 'Todos vuelven a verse en la cuadrícula.' },
+    ]);
+  });
+
+  it('no repite el aviso si nada cambió', () => {
+    const presentando = { ...p('A', 'luis'), presentando: true };
+    expect(avisosEntreListas([presentando], [presentando])).toEqual([]);
   });
 });

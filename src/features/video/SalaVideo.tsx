@@ -205,6 +205,22 @@ function EnLlamada({ llamada, yo, sala, notificarCopia, controlesFuera, miAvatar
         <p className="mt-4 flex items-center gap-3 text-muted"><Spinner className="size-5" />Entrando al video…</p>
       )}
 
+      {/* US-14 · Quién está presentando: lo dice con texto (no solo con el recuadro grande). */}
+      {llamada.presentando && (
+        <div className="mt-4">
+          <Alert title="Estás presentando tu pantalla">
+            Los demás ven tu pantalla en lugar de tu cámara. Tu micrófono sigue como lo dejaste.
+          </Alert>
+        </div>
+      )}
+      {!llamada.presentando && llamada.presentador && (
+        <div className="mt-4">
+          <Alert title={`@${llamada.presentador.username || 'participante'} está presentando su pantalla`}>
+            Su pantalla ocupa el recuadro principal.
+          </Alert>
+        </div>
+      )}
+
       {fase.fase !== 'error' && (
         <CuadriculaVideo llamada={llamada} yo={yo} sala={sala} miAvatar={miAvatar} notificarCopia={notificarCopia} />
       )}
@@ -216,28 +232,56 @@ function EnLlamada({ llamada, yo, sala, notificarCopia, controlesFuera, miAvatar
 }
 
 /**
- * Silenciar / Activar micrófono y Apagar / Encender cámara. Apagado = botón oscuro, para que se note
- * de un vistazo. El texto dice la acción y cambia con el estado; por eso no lleva aria-pressed (un
- * botón de alternar debe tener un nombre fijo): el lector lee la acción y la región de estado anuncia
- * «Micrófono silenciado» o «Cámara apagada» al cambiar.
+ * Silenciar / Activar micrófono, Apagar / Encender cámara y Compartir pantalla. Apagado = botón oscuro,
+ * para que se note de un vistazo. El texto dice la acción y cambia con el estado; por eso no lleva
+ * aria-pressed (un botón de alternar debe tener un nombre fijo): el lector lee la acción y la región de
+ * estado anuncia «Micrófono silenciado», «Cámara apagada» o «Estás presentando tu pantalla» al cambiar.
+ * US-14 · Si no se puede compartir (navegador sin soporte, sin cámara o alguien más presenta) el botón
+ * queda deshabilitado y la razón se lee debajo. En celular el botón es solo el ícono (el texto queda para
+ * el lector de pantalla).
  */
 export function ControlesLlamada({ llamada, className = '' }: { llamada: Llamada; className?: string }) {
   const { medios } = llamada;
+  const idExplicacion = useId();
+  const presentando = !!llamada.presentando;
+  // Deshabilitado: la razón (sin soporte, sin cámara, otro presenta) o, mientras presento, por qué no se usa la cámara.
+  const explicacion = presentando ? 'Mientras compartes tu pantalla, tu cámara no se usa.' : llamada.sinPantalla;
+  const sinCompartir = !presentando && !!llamada.sinPantalla;
+  const aviso = llamada.avisoCamara ?? llamada.avisoMicrofono ?? llamada.avisoPantalla;
+  const anuncio = [
+    medios.stream ? `${medios.microfono ? 'Micrófono activado' : 'Micrófono silenciado'}. ${medios.camara ? 'Cámara encendida' : 'Cámara apagada'}.` : '',
+    presentando ? 'Estás presentando tu pantalla.' : '',
+    !presentando && llamada.presentador ? `@${llamada.presentador.username || 'participante'} está presentando su pantalla.` : '',
+  ].filter(Boolean).join(' ');
+
   return (
     <div className={`flex flex-wrap justify-center gap-3 ${className}`}>
       <Button variant={medios.microfono ? 'secondary' : 'dark'} onClick={llamada.alternarMicrofono}>
         <Icon name={medios.microfono ? 'mic' : 'micOff'} />
         {medios.microfono ? 'Silenciar' : 'Activar micrófono'}
       </Button>
-      <Button variant={medios.camara ? 'secondary' : 'dark'} onClick={llamada.alternarCamara}>
+      <Button
+        variant={medios.camara ? 'secondary' : 'dark'}
+        onClick={llamada.alternarCamara}
+        disabled={presentando}
+        aria-describedby={presentando ? idExplicacion : undefined}
+      >
         <Icon name={medios.camara ? 'video' : 'videoOff'} />
         {medios.camara ? 'Apagar cámara' : 'Encender cámara'}
       </Button>
-      <p role="alert" className="w-full text-center text-sm font-bold text-danger-700 empty:hidden">{llamada.avisoCamara ?? llamada.avisoMicrofono}</p>
+      <Button
+        variant="secondary"
+        onClick={() => void (presentando ? llamada.dejarDeCompartir() : llamada.compartirPantalla())}
+        disabled={sinCompartir}
+        aria-describedby={explicacion ? idExplicacion : undefined}
+      >
+        <Icon name={presentando ? 'screenOff' : 'screen'} />
+        <span className="sr-only sm:not-sr-only">{presentando ? 'Dejar de compartir' : 'Compartir pantalla'}</span>
+      </Button>
+      {explicacion && <p id={idExplicacion} className="w-full text-center text-sm text-muted">{explicacion}</p>}
+      <p role="alert" className="w-full text-center text-sm font-bold text-danger-700 empty:hidden">{aviso}</p>
       {/* Va con los botones: así se anuncia aunque en celular la pestaña Video esté oculta. */}
-      <p role="status" className="sr-only">
-        {medios.stream ? `${medios.microfono ? 'Micrófono activado' : 'Micrófono silenciado'}. ${medios.camara ? 'Cámara encendida' : 'Cámara apagada'}.` : ''}
-      </p>
+      <p role="status" className="sr-only">{anuncio}</p>
     </div>
   );
 }
