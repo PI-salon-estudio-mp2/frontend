@@ -42,6 +42,31 @@ export interface EventosClienteVideo {
   'rtc:leave': (datos: { roomId: string }, ack: (r: Respuesta<{ salaId: string }>) => void) => void;
 }
 
+/**
+ * Sprint 5 · US-14. Quién está presentando su pantalla viaja por el canal de datos de cada conexión
+ * P2P (no por el servidor): `{"t":"pantalla","on":true}`. Quien presenta lo envía al conectarse con cada
+ * peer (así lo ven también los que llegan tarde) y cada vez que empieza o deja de presentar.
+ * El video de la pantalla va por la misma conexión de audio y video (replaceTrack), sin renegociar.
+ */
+export function codificarPresentacion(presentando: boolean): string {
+  return JSON.stringify({ t: 'pantalla', on: presentando });
+}
+
+/** Lee un mensaje del canal de datos: `true`/`false` si es de presentación, `null` si es otra cosa o está mal formado. */
+export function leerPresentacion(dato: unknown): boolean | null {
+  let cadena: string;
+  if (typeof dato === 'string') cadena = dato;
+  else if (ArrayBuffer.isView(dato)) cadena = new TextDecoder().decode(dato);
+  else return null;
+  if (cadena.length > 200) return null;
+  try {
+    const valor: unknown = JSON.parse(cadena);
+    return esObjeto(valor) && valor.t === 'pantalla' && typeof valor.on === 'boolean' ? valor.on : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Si el servidor no responde rtc:config se usa un STUN público (sin TURN). */
 export const ICE_RESPALDO: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }];
 

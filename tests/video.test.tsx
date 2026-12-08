@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ICE_RESPALDO, leerIceServers, leerSenal } from '../src/features/video/contratoVideo';
+import { codificarPresentacion, ICE_RESPALDO, leerIceServers, leerPresentacion, leerSenal } from '../src/features/video/contratoVideo';
 import { GestorLlamada, type CanalVideo, type ParticipanteVideo } from '../src/features/video/gestorLlamada';
-import { motivoDelError, obtenerMedios, vigilarPistas } from '../src/features/video/medios';
+import { motivoDelError, obtenerMedios, obtenerPantalla, textoPantallaNoComparte, vigilarPistas } from '../src/features/video/medios';
 
 // ---------- Dobles de prueba: canal (socket) y peers de simple-peer ----------
 
@@ -20,6 +20,8 @@ class PeerFalso {
     (this.handlers.get(evento) ?? []).forEach((fn) => fn(...args));
   }
   signal(d: unknown) { this.recibidas.push(d); }
+  enviadas: string[] = [];
+  send(dato: string) { this.enviadas.push(dato); }
   cambios: [unknown, unknown, unknown][] = [];
   replaceTrack(anterior: unknown, nueva: unknown, stream: unknown) { this.cambios.push([anterior, nueva, stream]); }
   destroy() {
@@ -312,5 +314,108 @@ describe('Micrófono o cámara que se desconectan (US-13)', () => {
 
   it('sin stream (solo con el chat) no hay nada que vigilar', () => {
     expect(() => vigilarPistas(null, () => undefined)()).not.toThrow();
+  });
+});
+
+
+// ---------- Compartir pantalla (US-14) ----------
+
+describe('Aviso de «estoy presentando» por el canal de datos (US-14)', () => {
+  const ENCENDIDO = '{"t":"pantalla","on":true}';
+  const APAGADO = '{"t":"pantalla","on":false}';
+
+  it('el mensaje es un JSON corto y se lee igual venga como texto o como bytes', () => {
+    expect(codificarPresentacion(true)).toBe(ENCENDIDO);
+    expect(leerPresentacion(ENCENDIDO)).toBe(true);
+    expect(leerPresentacion(new TextEncoder().encode(APAGADO))).toBe(false);
+  });
+
+  it('descarta lo que no es de presentación o viene mal formado', () => {
+    expect(leerPresentacion('hola')).toBeNull();
+    expect(leerPresentacion('{"t":"otra","on":true}')).toBeNull();
+    expect(leerPresentacion('{"t":"pantalla","on":"si"}')).toBeNull();
+    expect(leerPresentacion(42)).toBeNull();
+    expect(leerPresentacion(`{"t":"pantalla","on":true,"x":"${'a'.repeat(300)}"}`)).toBeNull();
+  });
+
+  it('avisa a quienes ya están conectados y a los que se conectan después (llegada tardía)', async () => {
+    const m = montar({ ok: true, data: { peers: [peer('B'), peer('C')] } });
+    await m.gestor.entrar();
+    m.peers[0].emitir('connect'); // B ya está conectado; C todavía no
+    m.gestor.anunciarPresentacion(true);
+    expect(m.peers[0].enviadas).toEqual([ENCENDIDO]);
+    expect(m.peers[1].enviadas).toEqual([]);
+    m.peers[1].emitir('connect'); // C se conecta mientras presento: lo sabe desde el primer momento
+    expect(m.peers[1].enviadas).toEqual([ENCENDIDO]);
+    m.gestor.anunciarPresentacion(false);
+    expect(m.peers[0].enviadas.at(-1)).toBe(APAGADO);
+    m.gestor.salir();
+  });
+
+  it('si no estoy presentando, no manda nada al conectarse', async () => {
+    const m = montar({ ok: true, data: { peers: [peer('B')] } });
+    await m.gestor.entrar();
+    m.peers[0].emitir('connect');
+    expect(m.peers[0].enviadas).toEqual([]);
+    m.gestor.salir();
+  });
+
+  it('muestra quién presenta según lo que llega, y deja de mostrarlo si su conexión falla', async () => {
+    const m = montar({ ok: true, data: { peers: [peer('B'), peer('C')] } });
+    await m.gestor.entrar();
+    m.peers[0].emitir('connect');
+    expect(m.lista().map((p) => p.presentando)).toEqual([false, false]);
+    m.peers[0].emitir('data', ENCENDIDO);
+    expect(m.lista().map((p) => p.presentando)).toEqual([true, false]);
+    m.peers[0].emitir('data', 'basura');
+    expect(m.lista()[0].presentando).toBe(true);
+    m.peers[0].emitir('data', new TextEncoder().encode(APAGADO));
+    expect(m.lista()[0].presentando).toBe(false);
+    m.peers[0].emitir('data', ENCENDIDO);
+    m.peers[0].emitir('error', new Error('Connection failed'));
+    expect(m.lista()[0]).toMatchObject({ estado: 'fallida', presentando: false });
+    m.gestor.salir();
+  });
+
+  it('la pantalla reemplaza el video en todas las conexiones sin renegociar, y al dejar de compartir vuelve el anterior', async () => {
+    const stream = {} as MediaStream;
+    const camara = { kind: 'video', id: 'camara' } as MediaStreamTrack;
+    const pantalla = { kind: 'video', id: 'pantalla' } as MediaStreamTrack;
+    const m = montar({ ok: true, data: { peers: [peer('B'), peer('C')] } }, 1_000, stream);
+    await m.gestor.entrar();
+    m.gestor.cambiarPista(camara, pantalla);
+    m.gestor.cambiarPista(pantalla, camara);
+    expect(m.peers[0].cambios).toEqual([[camara, pantalla, stream], [pantalla, camara, stream]]);
+    expect(m.peers[1].cambios).toEqual([[camara, pantalla, stream], [pantalla, camara, stream]]);
+    expect(m.peers.every((p) => p.recibidas.length === 0)).toBe(true); // nada de señalización nueva
+    m.gestor.salir();
+  });
+});
+
+describe('Selector de pantalla del navegador (US-14)', () => {
+  it('devuelve la pista de la pantalla elegida, sin audio', async () => {
+    const pista = { kind: 'video', contentHint: '' } as unknown as MediaStreamTrack;
+    let pedido: { audio?: unknown } = {};
+    const r = await obtenerPantalla(async (c) => {
+      pedido = c as { audio?: unknown };
+      return { getVideoTracks: () => [pista] } as unknown as MediaStream;
+    });
+    expect(r).toEqual({ ok: true, pista });
+    expect(pedido.audio).toBe(false);
+    expect(pista.contentHint).toBe('detail');
+  });
+
+  it('si cierra el selector no hay cambios ni mensaje', async () => {
+    const r = await obtenerPantalla(async () => { throw fallo('NotAllowedError'); });
+    expect(r).toEqual({ ok: false, motivo: 'cancelado' });
+    expect(textoPantallaNoComparte('cancelado')).toBeUndefined();
+  });
+
+  it('si el navegador no lo permite lo explica', async () => {
+    expect(await obtenerPantalla(null)).toEqual({ ok: false, motivo: 'no-soportado' });
+    expect(textoPantallaNoComparte('no-soportado')).toContain('no permite compartir pantalla');
+    const r = await obtenerPantalla(async () => { throw fallo('NotReadableError'); });
+    expect(r).toEqual({ ok: false, motivo: 'ocupado' });
+    expect(textoPantallaNoComparte('ocupado')).toBeTruthy();
   });
 });
