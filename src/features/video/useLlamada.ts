@@ -6,8 +6,8 @@ import { decidirEntrada, guardarEleccion } from './entradaDirecta';
 import { useHablando } from './hablando';
 import { GestorLlamada, type CanalVideo, type ParticipanteVideo } from './gestorLlamada';
 import {
-  detenerMedios, habilitarPistas, obtenerCamara, obtenerMedios, pistaDeRelleno, TEXTOS_DISPOSITIVO_PERDIDO, textoCamaraNoEnciende,
-  vigilarPistas, type MotivoSinMedios,
+  detenerMedios, habilitarPistas, obtenerCamara, obtenerMedios, obtenerPantalla, pistaDeRelleno, soportaPantalla,
+  TEXTOS_DISPOSITIVO_PERDIDO, TEXTOS_PANTALLA, textoCamaraNoEnciende, textoPantallaNoComparte, vigilarPistas, type MotivoSinMedios,
 } from './medios';
 
 /**
@@ -87,16 +87,29 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
   const cambiandoCamara = useRef(false);
   /** No se pudo volver a encender la cámara (ocupada, bloqueada…). */
   const [avisoCamara, setAvisoCamara] = useState<string>();
-    /** El micrófono dejó de funcionar en plena llamada (se desconectó). */
+  /** El micrófono dejó de funcionar en plena llamada (se desconectó). */
   const [avisoMicrofono, setAvisoMicrofono] = useState<string>();
   const mediosActuales = useRef(medios);
   mediosActuales.current = medios;
+  // US-14 · Compartir pantalla. `pantalla` guarda lo que hace falta para volver: la pista de la pantalla y,
+  // si la cámara ya estaba apagada, la pista que ocupaba su lugar. `presentandoRef` es lo mismo que
+  // `presentando` pero legible dentro de los eventos (sin esperar a que React vuelva a dibujar).
+  const [presentando, setPresentando] = useState(false);
+  const presentandoRef = useRef(false);
+  const pantalla = useRef<{ pista: MediaStreamTrack; previa: MediaStreamTrack | null; habiaCamara: boolean } | null>(null);
+  const iniciandoPantalla = useRef(false);
+  /** No se pudo empezar a compartir (sin soporte, pantalla ocupada…). Cerrar el selector no es un error. */
+  const [avisoPantalla, setAvisoPantalla] = useState<string>();
+  const [soportaCompartir] = useState(soportaPantalla);
 
   // Al salir de la sala (o cerrar la pestaña) se apagan la cámara y el micrófono.
   useEffect(() => () => {
     pedido.current++;
     detenerMedios(streamActual.current);
     streamActual.current = null;
+    pantalla.current?.pista.stop();
+    pantalla.current?.previa?.stop();
+    pantalla.current = null;
   }, []);
 
   // Entrar (o volver a entrar) a la llamada.
@@ -123,7 +136,9 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
         crearPeer: (opciones) => new SimplePeer(opciones),
         iceServers: leerIceServers(config.ok ? config.data : null),
         streamLocal: streamActual.current,
-        medios: { camara: m.camara, microfono: m.microfono },
+        // Mientras presento, para los demás el video está «encendido»: es mi pantalla.
+        medios: { camara: m.camara || presentandoRef.current, microfono: m.microfono },
+        presentando: presentandoRef.current,
         alCambiar: (lista) => { if (vigente) setParticipantes(lista); },
       });
       gestor.current = local;
@@ -140,6 +155,17 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
     };
   }, [enLlamada, intento, sesion, roomId, activarSocket]);
 
+  /** Deja de compartir sin cambiar pistas: se usa cuando el stream propio se reemplaza o se cierra. */
+  const limpiarPantalla = useCallback(() => {
+    const p = pantalla.current;
+    pantalla.current = null;
+    presentandoRef.current = false;
+    setPresentando(false);
+    setAvisoPantalla(undefined);
+    p?.pista.stop();
+    p?.previa?.stop();
+  }, []);
+
   /** Pide cámara y micrófono y entra (o vuelve a entrar) con medios. `directo`: ya tenía permiso. */
   const entrarConMedios = useCallback(async (directo: boolean) => {
     const id = ++pedido.current;
@@ -154,9 +180,18 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
       setFase({ fase: 'sin-medios', motivo: resultado.motivo });
       return;
     }
+    limpiarPantalla();
     detenerMedios(streamActual.current);
     streamActual.current = resultado.stream;
     relleno.current = null;
+    // Sin cámara también se envía un video negro: así hay un video que reemplazar al presentar la pantalla.
+    if (resultado.stream.getVideoTracks().length === 0) {
+      const negra = pistaDeRelleno();
+      if (negra) {
+        resultado.stream.addTrack(negra);
+        relleno.current = negra;
+      }
+    }
     setAvisoMicrofono(undefined);
     setMedios({
       stream: resultado.stream,
@@ -168,19 +203,20 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
     guardarEleccion(uid, 'medios');
     setEntradaDirecta(directo);
     setIntento((n) => n + 1);
-  }, [uid]);
+  }, [uid, limpiarPantalla]);
 
   /** «Activar cámara y micrófono». */
   const activarMedios = useCallback(() => entrarConMedios(false), [entrarConMedios]);
 
   const entrarSoloChat = useCallback(() => {
     pedido.current++;
+    limpiarPantalla();
     detenerMedios(streamActual.current);
     streamActual.current = null;
     relleno.current = null;
     setMedios(SIN_MEDIOS);
     setIntento((n) => n + 1);
-  }, []);
+  }, [limpiarPantalla]);
 
   /** «Entrar solo con el chat»: no transmite, pero ve y escucha a los demás. Se recuerda para la próxima vez. */
   const soloChat = useCallback(() => {
@@ -211,7 +247,8 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
   /** Aplica el nuevo estado de cámara y micrófono y lo avisa a los demás. */
   const aplicar = useCallback((siguiente: EstadoMedios) => {
     setMedios({ ...mediosActuales.current, ...siguiente });
-    gestor.current?.actualizarMedios(siguiente);
+    // Mientras presento, los demás ven mi pantalla: para ellos el video está «encendido».
+    gestor.current?.actualizarMedios({ camara: siguiente.camara || presentandoRef.current, microfono: siguiente.microfono });
   }, []);
 
   /**
@@ -297,7 +334,7 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
       if (!actual.stream || !actual.tieneMicrofono) return;
       setAvisoMicrofono(TEXTOS_DISPOSITIVO_PERDIDO.audio);
       setMedios({ ...actual, microfono: false, tieneMicrofono: false });
-      gestor.current?.actualizarMedios({ camara: actual.camara, microfono: false });
+      gestor.current?.actualizarMedios({ camara: actual.camara || presentandoRef.current, microfono: false });
       return;
     }
     if (!actual.camara) return;
@@ -312,7 +349,93 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
     setAvisoMicrofono(undefined);
     alternar('audio');
   }, [alternar]);
-  const alternarCamara = useCallback(() => alternar('video'), [alternar]);
+  // Mientras presento la cámara no se usa (el botón está deshabilitado): vuelve al dejar de compartir.
+  const alternarCamara = useCallback(() => { if (!presentandoRef.current) alternar('video'); }, [alternar]);
+
+  /** Cambia la pista de video que se envía: en todas las conexiones y en el stream propio (para las que se abran después). */
+  const cambiarPistaDeVideo = useCallback((stream: MediaStream, anterior: MediaStreamTrack, nueva: MediaStreamTrack) => {
+    gestor.current?.cambiarPista(anterior, nueva);
+    stream.removeTrack(anterior);
+    stream.addTrack(nueva);
+  }, []);
+
+  /**
+   * US-14 · «Dejar de compartir» (desde la aplicación o desde el botón del navegador): la pantalla se
+   * reemplaza por un video negro y, si la cámara estaba encendida, se vuelve a encender (sin avisos de
+   * permiso: ya está dado). Si estaba apagada, sigue apagada. La llamada no se corta.
+   */
+  const dejarDeCompartir = useCallback(async () => {
+    const p = pantalla.current;
+    if (!p) return;
+    pantalla.current = null;
+    presentandoRef.current = false;
+    setPresentando(false);
+    p.pista.onended = null;
+    gestor.current?.anunciarPresentacion(false);
+    const stream = streamActual.current;
+    if (!stream) {
+      p.pista.stop();
+      return;
+    }
+    const vuelta = p.previa ?? pistaDeRelleno();
+    if (!vuelta) {
+      // Sin lienzo no hay con qué reemplazarla: queda sin video (los demás ven el avatar).
+      stream.removeTrack(p.pista);
+      p.pista.stop();
+      aplicar({ camara: false, microfono: mediosActuales.current.microfono });
+      return;
+    }
+    cambiarPistaDeVideo(stream, p.pista, vuelta);
+    p.pista.stop();
+    if (!p.previa) relleno.current = vuelta;
+    aplicar({ camara: false, microfono: mediosActuales.current.microfono });
+    if (p.habiaCamara) await alternarCamaraReal();
+  }, [aplicar, alternarCamaraReal, cambiarPistaDeVideo]);
+  const detenerPresentacion = useRef(dejarDeCompartir);
+  detenerPresentacion.current = dejarDeCompartir;
+
+  /**
+   * US-14 · «Compartir pantalla»: el navegador deja elegir qué mostrar y esa pista reemplaza al video
+   * propio en todas las conexiones (replaceTrack, sin renegociar). Si cierra el selector no cambia nada.
+   */
+  const compartirPantalla = useCallback(async () => {
+    const stream = mediosActuales.current.stream;
+    if (!stream || pantalla.current || iniciandoPantalla.current || cambiandoCamara.current) return;
+    iniciandoPantalla.current = true;
+    setAvisoPantalla(undefined);
+    try {
+      const resultado = await obtenerPantalla();
+      if (streamActual.current !== stream) {
+        // Salió de la sala (o volvió a entrar) mientras elegía qué compartir.
+        if (resultado.ok) resultado.pista.stop();
+        return;
+      }
+      if (!resultado.ok) {
+        setAvisoPantalla(textoPantallaNoComparte(resultado.motivo));
+        return;
+      }
+      const previa = stream.getVideoTracks()[0];
+      if (!previa) {
+        resultado.pista.stop();
+        setAvisoPantalla(TEXTOS_PANTALLA['sin-video']);
+        return;
+      }
+      const habiaCamara = mediosActuales.current.camara;
+      cambiarPistaDeVideo(stream, previa, resultado.pista);
+      // Con la cámara encendida se detiene de verdad (se apaga la luz); al terminar se vuelve a encender.
+      if (habiaCamara) previa.stop();
+      pantalla.current = { pista: resultado.pista, previa: habiaCamara ? null : previa, habiaCamara };
+      presentandoRef.current = true;
+      setPresentando(true);
+      // El botón del navegador «Dejar de compartir» termina la pista: es lo mismo que pulsarlo aquí.
+      resultado.pista.onended = () => { void detenerPresentacion.current(); };
+      aplicar({ camara: false, microfono: mediosActuales.current.microfono });
+      gestor.current?.anunciarPresentacion(true);
+    } finally {
+      iniciandoPantalla.current = false;
+    }
+  }, [aplicar, cambiarPistaDeVideo]);
+
   const reintentarPeer = useCallback((peerId: string) => gestor.current?.reintentar(peerId), []);
   const reintentarLlamada = useCallback(() => setIntento((n) => n + 1), []);
 
@@ -322,11 +445,28 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
     ...participantes.map((p) => ({ id: p.peerId, stream: p.stream, silenciado: !p.microfono })),
   ]);
 
+  // US-14 · Quién presenta y si yo puedo hacerlo ahora.
+  const puedePresentar = (medios.stream?.getVideoTracks().length ?? 0) > 0;
+  /** Quien comparte pantalla ahora (de los demás): su pantalla pasa a ser el recuadro principal. */
+  const presentador = participantes.find((p) => p.presentando && p.estado === 'conectado');
+  /** Por qué todavía no se puede compartir la pantalla (undefined: se puede, o ya se está compartiendo). */
+  const sinPantalla = presentando ? undefined
+    : !soportaCompartir ? TEXTOS_PANTALLA['no-soportado']
+      : !puedePresentar ? TEXTOS_PANTALLA['sin-video']
+        : presentador ? `@${presentador.username || 'participante'} está presentando. Cuando termine, podrás compartir tu pantalla.`
+          : undefined;
+
   return {
     fase,
     entradaDirecta,
     avisoCamara,
     avisoMicrofono,
+    avisoPantalla,
+    presentando,
+    presentador,
+    sinPantalla,
+    compartirPantalla,
+    dejarDeCompartir,
     /** Ya eligió cómo entrar (con medios o solo con el chat): se muestran el chat y la cuadrícula. */
     dentro: enLlamada,
     medios,

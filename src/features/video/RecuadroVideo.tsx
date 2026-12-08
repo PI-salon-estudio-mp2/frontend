@@ -11,6 +11,8 @@ interface RecuadroVideoProps {
   microfono: boolean;
   /** Está hablando ahora: borde azul claro y bocina junto al nombre. */
   hablando?: boolean;
+  /** US-14 · Su video es la pantalla que comparte: no se refleja como un espejo y el nombre lleva el ícono de pantalla. */
+  presentando?: boolean;
   /** Solo para los demás: si la conexión P2P está lista, conectando o falló. */
   estado?: EstadoPeer;
   /** Texto bajo el recuadro sin video (por ejemplo «Tu cámara todavía está apagada»). */
@@ -36,6 +38,7 @@ export function RecuadroVideo({
   camara,
   microfono,
   hablando = false,
+  presentando = false,
   estado = 'conectado',
   textoSinVideo,
   sinVideo,
@@ -66,6 +69,7 @@ export function RecuadroVideo({
     estado === 'fallida' && 'no se pudo conectar',
     estado === 'conectado' && !camara && 'cámara apagada',
     estado === 'conectado' && !microfono && 'micrófono apagado',
+    presentando && 'presentando su pantalla',
     marcarHablando && 'hablando',
   ].filter(Boolean).join(', ');
 
@@ -83,7 +87,7 @@ export function RecuadroVideo({
         playsInline
         muted={esPropio}
         aria-hidden="true"
-        className={`absolute inset-0 size-full bg-[#2c3360] object-contain ${esPropio ? '-scale-x-100' : ''} ${mostrarVideo ? '' : 'invisible'}`}
+        className={`absolute inset-0 size-full bg-[#2c3360] object-contain ${esPropio && !presentando ? '-scale-x-100' : ''} ${mostrarVideo ? '' : 'invisible'}`}
       />
 
       {sonidoBloqueado && (
@@ -146,6 +150,8 @@ export function RecuadroVideo({
 
         {/* El nombre se lee completo: hasta tres líneas (20 caracteres + «(tú)» en el celular más angosto), sin «…». */}
         <p className="flex max-w-full shrink-0 items-center gap-1.5 self-start rounded-lg bg-ink/85 px-2 py-1 text-left text-xs font-bold @[19rem]:px-2.5 @[19rem]:text-sm">
+          {/* US-14 · Quien presenta lo dice con ícono y con texto (en la etiqueta del recuadro). */}
+          {presentando && <Icon name="screen" className="size-4 shrink-0" />}
           {!microfono && estado === 'conectado' && <Icon name="micOff" className="size-4 shrink-0" />}
           {/* US-13 · Cámara apagada: ícono tachado, igual que el micrófono (WCAG 1.4.1: no solo texto ni color). */}
           {!camara && estado === 'conectado' && <Icon name="videoOff" className="size-4 shrink-0" />}

@@ -115,8 +115,8 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
   return (
     <div
       // Con la barra fija de micrófono y cámara (celular) se deja espacio abajo, también para los avisos.
-      style={pestanas ? { '--alto-barra-inferior': '5rem' } as CSSProperties : undefined}
-      className={`mx-auto max-w-6xl px-4 sm:px-6 ${pestanas ? 'pb-28' : 'pb-10'} ${llamada.dentro ? 'lg:pt-6' : 'lg:py-14'}`}
+      style={pestanas ? { '--alto-barra-inferior': '7.5rem' } as CSSProperties : undefined}
+      className={`mx-auto max-w-6xl px-4 sm:px-6 ${pestanas ? 'pb-40' : 'pb-10'} ${llamada.dentro ? 'lg:pt-6' : 'lg:py-14'}`}
     >
       {/* Celular: «Salir de la sala» siempre a la vista, fijo debajo del encabezado al hacer scroll (#35). */}
       <div className="sticky top-16 z-20 -mx-4 mb-4 border-b border-line bg-canvas/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:hidden">

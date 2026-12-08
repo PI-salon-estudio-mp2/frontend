@@ -15,6 +15,10 @@ export function avisosEntreListas(antes: ParticipanteVideo[], ahora: Participant
   const idsAntes = new Set(antes.map((p) => p.peerId));
   const idsAhora = new Set(ahora.map((p) => p.peerId));
   const nombre = (p: ParticipanteVideo) => `@${p.username || 'participante'}`;
+  // US-14 · Quien ya estaba y empieza o deja de compartir su pantalla.
+  const presentaba = new Map(antes.map((p) => [p.peerId, !!p.presentando]));
+  const empezaron = ahora.filter((p) => presentaba.has(p.peerId) && !presentaba.get(p.peerId) && p.presentando);
+  const terminaron = ahora.filter((p) => presentaba.get(p.peerId) === true && !p.presentando);
   return [
     ...ahora.filter((p) => !idsAntes.has(p.peerId)).map((p) => ({
       titulo: `${nombre(p)} entró a la sala`,
@@ -23,6 +27,14 @@ export function avisosEntreListas(antes: ParticipanteVideo[], ahora: Participant
     ...antes.filter((p) => !idsAhora.has(p.peerId)).map((p) => ({
       titulo: `${nombre(p)} salió de la sala`,
       mensaje: 'Su recuadro ya no está en la cuadrícula.',
+    })),
+    ...empezaron.map((p) => ({
+      titulo: `${nombre(p)} está presentando su pantalla`,
+      mensaje: 'Su pantalla ocupa el recuadro principal.',
+    })),
+    ...terminaron.map((p) => ({
+      titulo: `${nombre(p)} dejó de presentar`,
+      mensaje: 'Todos vuelven a verse en la cuadrícula.',
     })),
   ];
 }
