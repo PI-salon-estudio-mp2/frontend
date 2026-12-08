@@ -147,6 +147,8 @@ export function RecuadroVideo({
         {/* El nombre se lee completo: hasta tres líneas (20 caracteres + «(tú)» en el celular más angosto), sin «…». */}
         <p className="flex max-w-full shrink-0 items-center gap-1.5 self-start rounded-lg bg-ink/85 px-2 py-1 text-left text-xs font-bold @[19rem]:px-2.5 @[19rem]:text-sm">
           {!microfono && estado === 'conectado' && <Icon name="micOff" className="size-4 shrink-0" />}
+          {/* US-13 · Cámara apagada: ícono tachado, igual que el micrófono (WCAG 1.4.1: no solo texto ni color). */}
+          {!camara && estado === 'conectado' && <Icon name="videoOff" className="size-4 shrink-0" />}
           {/* La bocina repite la señal del borde: no depende solo del color (WCAG 1.4.1). */}
           {marcarHablando && <Icon name="volume" className="size-4 shrink-0 text-primary-300" />}
           <span className="line-clamp-3 min-w-0 wrap-anywhere">{nombre}{esPropio && ' (tú)'}</span>

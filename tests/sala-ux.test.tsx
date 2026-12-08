@@ -150,3 +150,23 @@ describe('pestañas de la sala en celular', () => {
     expect(cambiar).toHaveBeenCalledWith('participantes');
   });
 });
+
+
+describe('estado tachado y avisos de dispositivo (US-13)', () => {
+  it('cámara apagada y micrófono silenciado se ven con ícono tachado y también como texto', () => {
+    const { container } = render(<RecuadroVideo username="luis" stream={null} camara={false} microfono={false} />);
+    expect(screen.getByRole('group').getAttribute('aria-label')).toBe('Video de @luis, cámara apagada, micrófono apagado');
+    expect(container.querySelectorAll('p svg')).toHaveLength(2); // micrófono tachado y cámara tachada
+  });
+
+  it('con cámara y micrófono encendidos no hay íconos tachados', () => {
+    const { container } = render(<RecuadroVideo username="luis" stream={null} camara microfono />);
+    expect(container.querySelectorAll('p svg')).toHaveLength(0);
+  });
+
+  it('si el micrófono se desconecta, el aviso sale en la región de alertas', () => {
+    const aviso = 'Tu micrófono dejó de funcionar. Revisa que esté conectado y pulsa «Activar micrófono».';
+    render(<ControlesLlamada llamada={llamadaDePrueba({ avisoMicrofono: aviso })} />);
+    expect(screen.getByRole('alert').textContent).toBe(aviso);
+  });
+});

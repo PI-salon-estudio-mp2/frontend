@@ -233,7 +233,7 @@ export function ControlesLlamada({ llamada, className = '' }: { llamada: Llamada
         <Icon name={medios.camara ? 'video' : 'videoOff'} />
         {medios.camara ? 'Apagar cámara' : 'Encender cámara'}
       </Button>
-      <p role="alert" className="w-full text-center text-sm font-bold text-danger-700 empty:hidden">{llamada.avisoCamara}</p>
+      <p role="alert" className="w-full text-center text-sm font-bold text-danger-700 empty:hidden">{llamada.avisoCamara ?? llamada.avisoMicrofono}</p>
       {/* Va con los botones: así se anuncia aunque en celular la pestaña Video esté oculta. */}
       <p role="status" className="sr-only">
         {medios.stream ? `${medios.microfono ? 'Micrófono activado' : 'Micrófono silenciado'}. ${medios.camara ? 'Cámara encendida' : 'Cámara apagada'}.` : ''}
