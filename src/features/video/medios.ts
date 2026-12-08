@@ -101,6 +101,29 @@ export function pistaDeRelleno(): MediaStreamTrack | null {
   }
 }
 
+
+/**
+ * US-13 · Avisa cuando una pista propia termina sola (se desconectó el micrófono o la cámara, o el
+ * sistema se la quitó). Detenerla desde la aplicación (`stop()`) no dispara este aviso.
+ * Devuelve la función para dejar de vigilar.
+ */
+export function vigilarPistas(stream: MediaStream | null | undefined, alTerminar: (tipo: 'audio' | 'video') => void): () => void {
+  if (!stream) return () => undefined;
+  const bajas = stream.getTracks().map((pista) => {
+    const tipo = pista.kind === 'audio' ? 'audio' : 'video';
+    const fn = () => alTerminar(tipo);
+    pista.addEventListener('ended', fn);
+    return () => pista.removeEventListener('ended', fn);
+  });
+  return () => bajas.forEach((baja) => baja());
+}
+
+/** Qué se le dice al estudiante cuando su micrófono o su cámara dejan de funcionar en plena llamada. */
+export const TEXTOS_DISPOSITIVO_PERDIDO = {
+  audio: 'Tu micrófono dejó de funcionar. Revisa que esté conectado y pulsa «Activar micrófono».',
+  video: 'Tu cámara dejó de funcionar. Revisa que esté conectada y pulsa «Encender cámara».',
+} as const;
+
 /** Mensaje si no se pudo volver a encender la cámara. */
 export function textoCamaraNoEnciende(motivo: MotivoSinMedios) {
   if (motivo === 'denegado') return 'Tu navegador bloqueó la cámara. Pulsa el candado junto a la dirección y permítela.';

@@ -6,7 +6,8 @@ import { decidirEntrada, guardarEleccion } from './entradaDirecta';
 import { useHablando } from './hablando';
 import { GestorLlamada, type CanalVideo, type ParticipanteVideo } from './gestorLlamada';
 import {
-  detenerMedios, habilitarPistas, obtenerCamara, obtenerMedios, pistaDeRelleno, textoCamaraNoEnciende, type MotivoSinMedios,
+  detenerMedios, habilitarPistas, obtenerCamara, obtenerMedios, pistaDeRelleno, TEXTOS_DISPOSITIVO_PERDIDO, textoCamaraNoEnciende,
+  vigilarPistas, type MotivoSinMedios,
 } from './medios';
 
 /**
@@ -86,6 +87,8 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
   const cambiandoCamara = useRef(false);
   /** No se pudo volver a encender la cámara (ocupada, bloqueada…). */
   const [avisoCamara, setAvisoCamara] = useState<string>();
+    /** El micrófono dejó de funcionar en plena llamada (se desconectó). */
+  const [avisoMicrofono, setAvisoMicrofono] = useState<string>();
   const mediosActuales = useRef(medios);
   mediosActuales.current = medios;
 
@@ -154,6 +157,7 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
     detenerMedios(streamActual.current);
     streamActual.current = resultado.stream;
     relleno.current = null;
+    setAvisoMicrofono(undefined);
     setMedios({
       stream: resultado.stream,
       camara: resultado.camara,
@@ -282,7 +286,32 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
     aplicar({ camara: actual.camara, microfono: !actual.microfono });
   }, [activarMedios, alternarCamaraReal, aplicar]);
 
-  const alternarMicrofono = useCallback(() => alternar('audio'), [alternar]);
+  /**
+   * US-13 · Si el micrófono o la cámara se desconectan en plena llamada, los demás ven el ícono tachado
+   * (no se quedan con un video congelado) y al estudiante se le explica qué pasó.
+   */
+  const perdioDispositivo = useRef<(tipo: 'audio' | 'video') => void>(() => undefined);
+  perdioDispositivo.current = (tipo) => {
+    const actual = mediosActuales.current;
+    if (tipo === 'audio') {
+      if (!actual.stream || !actual.tieneMicrofono) return;
+      setAvisoMicrofono(TEXTOS_DISPOSITIVO_PERDIDO.audio);
+      setMedios({ ...actual, microfono: false, tieneMicrofono: false });
+      gestor.current?.actualizarMedios({ camara: actual.camara, microfono: false });
+      return;
+    }
+    if (!actual.camara) return;
+    void alternarCamaraReal().then(() => setAvisoCamara(TEXTOS_DISPOSITIVO_PERDIDO.video));
+  };
+  useEffect(
+    () => vigilarPistas(medios.stream, (tipo) => perdioDispositivo.current(tipo)),
+    [medios.stream, medios.camara, medios.microfono],
+  );
+
+  const alternarMicrofono = useCallback(() => {
+    setAvisoMicrofono(undefined);
+    alternar('audio');
+  }, [alternar]);
   const alternarCamara = useCallback(() => alternar('video'), [alternar]);
   const reintentarPeer = useCallback((peerId: string) => gestor.current?.reintentar(peerId), []);
   const reintentarLlamada = useCallback(() => setIntento((n) => n + 1), []);
@@ -297,6 +326,7 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
     fase,
     entradaDirecta,
     avisoCamara,
+    avisoMicrofono,
     /** Ya eligió cómo entrar (con medios o solo con el chat): se muestran el chat y la cuadrícula. */
     dentro: enLlamada,
     medios,

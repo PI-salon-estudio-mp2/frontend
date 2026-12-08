@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ICE_RESPALDO, leerIceServers, leerSenal } from '../src/features/video/contratoVideo';
 import { GestorLlamada, type CanalVideo, type ParticipanteVideo } from '../src/features/video/gestorLlamada';
-import { motivoDelError, obtenerMedios } from '../src/features/video/medios';
+import { motivoDelError, obtenerMedios, vigilarPistas } from '../src/features/video/medios';
 
 // ---------- Dobles de prueba: canal (socket) y peers de simple-peer ----------
 
@@ -249,5 +249,68 @@ describe('Apagar la cámara de verdad', () => {
     m.gestor.salir();
     m.gestor.cambiarPista(negra, camara);
     expect(m.peers[0].cambios).toHaveLength(1);
+  });
+});
+
+
+// ---------- Control de estados de audio y video (US-13) ----------
+
+describe('Llegada tardía (US-13)', () => {
+  it('quien entra después ve el micrófono silenciado y la cámara apagada de los demás desde el primer momento', async () => {
+    const m = montar({ ok: true, data: { peers: [peer('B', { microfono: false }), peer('C', { camara: false })] } });
+    await m.gestor.entrar();
+    expect(m.lista().map((p) => [p.peerId, p.camara, p.microfono])).toEqual([['B', true, false], ['C', false, true]]);
+    m.gestor.salir();
+  });
+
+  it('quien ya estaba ve el estado correcto de quien llega con el micrófono silenciado', async () => {
+    const m = montar();
+    await m.gestor.entrar();
+    m.servidor('rtc:peer-joined', peer('D', { microfono: false, camara: false }));
+    expect(m.lista()[0]).toMatchObject({ peerId: 'D', camara: false, microfono: false });
+    m.gestor.salir();
+  });
+
+  it('cada cambio de cámara o micrófono se avisa a los demás con el estado completo', async () => {
+    const m = montar();
+    await m.gestor.entrar();
+    m.gestor.actualizarMedios({ camara: true, microfono: false });
+    m.gestor.actualizarMedios({ camara: false, microfono: false });
+    const estados = m.enviados.filter((e) => e.evento === 'media:state').map((e) => e.datos);
+    expect(estados).toEqual([
+      { roomId: 'K7P2QX9M', camara: true, microfono: false },
+      { roomId: 'K7P2QX9M', camara: false, microfono: false },
+    ]);
+    m.gestor.salir();
+  });
+});
+
+describe('Micrófono o cámara que se desconectan (US-13)', () => {
+  function pistaFalsa(kind: string) {
+    const fns = new Set<() => void>();
+    return {
+      kind,
+      addEventListener: (_: string, fn: () => void) => { fns.add(fn); },
+      removeEventListener: (_: string, fn: () => void) => { fns.delete(fn); },
+      terminar: () => fns.forEach((fn) => fn()),
+      escuchas: () => fns.size,
+    };
+  }
+
+  it('avisa de qué tipo es la pista que terminó y deja de vigilar al cancelar', () => {
+    const micro = pistaFalsa('audio');
+    const camara = pistaFalsa('video');
+    const stream = { getTracks: () => [micro, camara] } as unknown as MediaStream;
+    const avisos: string[] = [];
+    const parar = vigilarPistas(stream, (tipo) => avisos.push(tipo));
+    micro.terminar();
+    camara.terminar();
+    expect(avisos).toEqual(['audio', 'video']);
+    parar();
+    expect(micro.escuchas() + camara.escuchas()).toBe(0);
+  });
+
+  it('sin stream (solo con el chat) no hay nada que vigilar', () => {
+    expect(() => vigilarPistas(null, () => undefined)()).not.toThrow();
   });
 });
