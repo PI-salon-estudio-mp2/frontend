@@ -224,3 +224,11 @@ describe('compartir pantalla (US-14)', () => {
     expect(container.querySelector('video')?.className).toContain('-scale-x-100');
   });
 });
+
+
+describe('celular en horizontal (pantalla baja)', () => {
+  it('las pestañas dejan de ser fijas (corto:static) para no tapar el video', () => {
+    render(<PestanasSala base="s" actual="video" onCambiar={vi.fn()} noLeidos={0} />);
+    expect(screen.getByRole('tablist', { name: 'Secciones de la sala' }).className).toContain('corto:static');
+  });
+});

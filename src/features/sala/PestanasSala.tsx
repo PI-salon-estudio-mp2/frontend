@@ -59,7 +59,7 @@ export function PestanasSala({ base, actual, onCambiar, noLeidos }: PestanasSala
     <div
       role="tablist"
       aria-label="Secciones de la sala"
-      className="sticky top-[7.5rem] z-10 -mx-4 mb-4 flex border-b border-line bg-canvas/95 px-4 backdrop-blur sm:-mx-6 sm:px-6"
+      className="sticky top-[7.5rem] z-10 corto:static -mx-4 mb-4 flex border-b border-line bg-canvas/95 px-4 backdrop-blur sm:-mx-6 sm:px-6"
     >
       {PESTANAS.map(({ id, texto }) => {
         const activa = id === actual;

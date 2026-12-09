@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type HTMLAttributes } from 'react';
+import { useEffect, useId, useRef, useState, type HTMLAttributes } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { Alert } from '../components/ui/Alert';
 import { Button, ButtonLink } from '../components/ui/Button';
@@ -12,7 +12,6 @@ import { Participantes } from '../features/sala/Participantes';
 import { contarNoLeidos, idPanel, idPestana, PestanasSala, type Pestana } from '../features/sala/PestanasSala';
 import { useAnunciosSala } from '../features/sala/useAnunciosSala';
 import { AvisoExitoSala, avisoIdCopiado, avisoNombreActualizado } from '../features/salas/AvisoExitoSala';
-import { EliminarSala } from '../features/salas/EliminarSala';
 import { mensajeDeError, normalizarIdSala, type SalaEnVivo } from '../features/tiempo-real/contrato';
 import { EstadoConexion } from '../features/tiempo-real/EstadoConexion';
 import { useSalaEnVivo } from '../features/tiempo-real/useSalaEnVivo';
@@ -88,18 +87,12 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
   const esAnfitrion = estado.fase === 'lista' && estado.sala.rol === 'administrador';
   const acciones = (
     <>
-      {/* Editar y eliminar solo los ve el anfitrión; a los invitados la API además les responde 403. */}
+      {/* «Editar nombre» solo lo ve el anfitrión (a los invitados la API además les responde 403).
+          Eliminar la sala no está aquí: no se puede borrar una reunión mientras ocurre; se hace desde Mis salas. */}
       {esAnfitrion && (
-        <>
-          <ButtonLink variant="secondary" to={rutaEditarSala(id, 'sala')} aria-label={`Editar nombre de ${titulo}`}>
-            Editar nombre
-          </ButtonLink>
-          <EliminarSala
-            size="md"
-            sala={{ id, nombre: titulo }}
-            onEliminada={(nombre) => navigate(RUTAS.panel, { replace: true, state: { salaEliminada: nombre } })}
-          />
-        </>
+        <ButtonLink variant="secondary" to={rutaEditarSala(id, 'sala')} aria-label={`Editar nombre de ${titulo}`}>
+          Editar nombre
+        </ButtonLink>
       )}
       {/* En celular «Salir de la sala» va en la barra fija de arriba (#35).
           Al salir se cierran las conexiones y se apagan la cámara y el micrófono (US-12). */}
@@ -115,11 +108,11 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
   return (
     <div
       // Con la barra fija de micrófono y cámara (celular) se deja espacio abajo, también para los avisos.
-      style={pestanas ? { '--alto-barra-inferior': '7.5rem' } as CSSProperties : undefined}
-      className={`mx-auto max-w-6xl px-4 sm:px-6 ${pestanas ? 'pb-40' : 'pb-10'} ${llamada.dentro ? 'lg:pt-6' : 'lg:py-14'}`}
+      // En celular horizontal (pantalla baja) esa barra va en el flujo de la página: no hace falta el espacio.
+      className={`mx-auto max-w-6xl px-4 sm:px-6 ${pestanas ? 'pb-40 corto:pb-10 [--alto-barra-inferior:7.5rem] corto:[--alto-barra-inferior:0px]' : 'pb-10'} ${llamada.dentro ? 'lg:pt-6' : 'lg:py-14'}`}
     >
       {/* Celular: «Salir de la sala» siempre a la vista, fijo debajo del encabezado al hacer scroll (#35). */}
-      <div className="sticky top-16 z-20 -mx-4 mb-4 border-b border-line bg-canvas/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:hidden">
+      <div className="sticky top-16 z-20 corto:static -mx-4 mb-4 border-b border-line bg-canvas/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:hidden">
         <ButtonLink variant="secondary" size="sm" to={RUTAS.panel} state={{ salioDeSala: titulo }}>
           <Icon name="arrowLeft" />
           Salir de la sala
@@ -223,9 +216,10 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
         </div>
       )}
 
-      {/* Celular: Silenciar y Apagar cámara siempre a la vista, fijos abajo (prototipo M-04 a M-12). */}
+      {/* Celular: Silenciar y Apagar cámara siempre a la vista, fijos abajo (prototipo M-04 a M-12).
+          En horizontal (pantalla baja) no van fijos: ocuparían casi toda la altura y taparían el video. */}
       {estado.fase === 'lista' && pestanas && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+        <div className="fixed inset-x-0 bottom-0 z-30 corto:static corto:mt-4 border-t border-line bg-surface/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
           <ControlesLlamada llamada={llamada} />
         </div>
       )}
