@@ -139,6 +139,11 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
         // Mientras presento, para los demás el video está «encendido»: es mi pantalla.
         medios: { camara: m.camara || presentandoRef.current, microfono: m.microfono },
         presentando: presentandoRef.current,
+        // Volvió a entrar presentando, pero otra persona empezó a presentar mientras tanto (SCREEN_BUSY).
+        alRechazarPresentacion: (mensaje) => {
+          if (!vigente) return;
+          void detenerPresentacion.current().then(() => setAvisoPantalla(mensaje));
+        },
         alCambiar: (lista) => { if (vigente) setParticipantes(lista); },
       });
       gestor.current = local;
@@ -371,7 +376,7 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
     presentandoRef.current = false;
     setPresentando(false);
     p.pista.onended = null;
-    gestor.current?.anunciarPresentacion(false);
+    void gestor.current?.anunciarPresentacion(false);
     const stream = streamActual.current;
     if (!stream) {
       p.pista.stop();
@@ -397,6 +402,8 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
   /**
    * US-14 · «Compartir pantalla»: el navegador deja elegir qué mostrar y esa pista reemplaza al video
    * propio en todas las conexiones (replaceTrack, sin renegociar). Si cierra el selector no cambia nada.
+   * Antes de cambiar el video se pide el turno al servidor (screen:state): si otra persona ya presenta
+   * (SCREEN_BUSY, por ejemplo porque pulsaron a la vez) no se cambia nada y se explica por qué.
    */
   const compartirPantalla = useCallback(async () => {
     const stream = mediosActuales.current.stream;
@@ -420,6 +427,18 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
         setAvisoPantalla(TEXTOS_PANTALLA['sin-video']);
         return;
       }
+      const turno = await gestor.current?.anunciarPresentacion(true);
+      if (turno && !turno.ok && turno.error.code === 'SCREEN_BUSY') {
+        resultado.pista.stop();
+        setAvisoPantalla(turno.error.message || MENSAJES_VIDEO.SCREEN_BUSY);
+        return;
+      }
+      if (streamActual.current !== stream || resultado.pista.readyState === 'ended') {
+        // Salió de la sala, o detuvo la pantalla desde el navegador, mientras el servidor respondía.
+        resultado.pista.stop();
+        void gestor.current?.anunciarPresentacion(false);
+        return;
+      }
       const habiaCamara = mediosActuales.current.camara;
       cambiarPistaDeVideo(stream, previa, resultado.pista);
       // Con la cámara encendida se detiene de verdad (se apaga la luz); al terminar se vuelve a encender.
@@ -430,7 +449,6 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
       // El botón del navegador «Dejar de compartir» termina la pista: es lo mismo que pulsarlo aquí.
       resultado.pista.onended = () => { void detenerPresentacion.current(); };
       aplicar({ camara: false, microfono: mediosActuales.current.microfono });
-      gestor.current?.anunciarPresentacion(true);
     } finally {
       iniciandoPantalla.current = false;
     }
@@ -449,11 +467,13 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
   const puedePresentar = (medios.stream?.getVideoTracks().length ?? 0) > 0;
   /** Quien comparte pantalla ahora (de los demás): su pantalla pasa a ser el recuadro principal. */
   const presentador = participantes.find((p) => p.presentando && p.estado === 'conectado');
+  /** Quien presenta según el servidor, aunque su video todavía no haya llegado: mientras, nadie más puede presentar. */
+  const ocupada = presentador ?? participantes.find((p) => p.presentando);
   /** Por qué todavía no se puede compartir la pantalla (undefined: se puede, o ya se está compartiendo). */
   const sinPantalla = presentando ? undefined
     : !soportaCompartir ? TEXTOS_PANTALLA['no-soportado']
       : !puedePresentar ? TEXTOS_PANTALLA['sin-video']
-        : presentador ? `@${presentador.username || 'participante'} está presentando. Cuando termine, podrás compartir tu pantalla.`
+        : ocupada ? `@${ocupada.username || 'participante'} está presentando. Cuando termine, podrás compartir tu pantalla.`
           : undefined;
 
   return {

@@ -129,40 +129,42 @@ lector de pantalla (WCAG 1.4.1).
 ## 7. Sprint 5 · US-14 · Compartir pantalla
 
 La pantalla viaja **por la misma conexión P2P de audio y video**: la pista de la pantalla reemplaza a la
-de la cámara con `replaceTrack` (sin renegociar y sin cortar la llamada). **No hay eventos nuevos en el
-servidor.** Lo único que hay que avisar es *quién presenta*, para que los demás pongan esa pantalla como
-recuadro principal; eso viaja por el **canal de datos** de cada conexión simple-peer.
+de la cámara con `replaceTrack` (sin renegociar y sin cortar la llamada). *Quién presenta* lo decide y lo
+avisa el **servidor** con el evento `screen:state` (contrato del BE Lead publicado el primer día del sprint:
+`backend-realtime/docs/eventos-tiempo-real.md`, sección 7).
 
-### 7.1 Mensaje del canal de datos
+### 7.1 Evento `screen:state`
 
-```json
-{ "t": "pantalla", "on": true }
-```
-
-| Campo | Tipo | Significado |
+| Dirección | Datos | Respuesta / quién lo recibe |
 |---|---|---|
-| `t` | `"pantalla"` | Tipo de mensaje (se ignora todo lo que no sea este) |
-| `on` | `boolean` | `true` = empecé a compartir mi pantalla; `false` = dejé de compartirla |
+| cliente → servidor | `{ roomId, presentando: boolean }` | ack `{ presentando }`; error `SCREEN_BUSY` si otra persona ya presenta (`message`: «@nombre está presentando. Cuando termine, podrás compartir tu pantalla.») |
+| servidor → llamada | `{ peerId, uid, presentando }` | Los demás de la llamada. También `presentando: false` antes de `rtc:peer-left` si quien presentaba sale o se cae |
 
-- Se envía a cada peer ya conectado cuando empiezo o dejo de presentar.
-- Si estoy presentando, se envía también **apenas se conecta** un peer nuevo (`connect`): así quien llega
-  tarde ve la presentación desde el primer momento.
-- Mientras presento, `media:state` sigue diciendo `camara: true` (para los demás el video está encendido,
-  es mi pantalla), así que no cambia el contrato del servidor.
-- Un mensaje mal formado o de más de 200 caracteres se descarta. Si se corta la conexión con un peer, deja
-  de figurar como «presentando».
+- `Peer` trae `presentando`: quien **llega tarde** sabe quién presenta en el ack de `rtc:join`, antes de que se
+  conecte el video (y aunque esa conexión P2P falle).
+- **Una sola persona presenta por sala.** Al pulsar «Compartir pantalla» y elegir qué compartir, el frontend pide
+  el turno (`screen:state { presentando: true }`) **antes** de cambiar el video: si la respuesta es `SCREEN_BUSY`
+  (por ejemplo, dos pulsaron a la vez) detiene la captura, no cambia nada y muestra el `message`.
+- Mientras presento, `media:state` sigue diciendo `camara: true` (para los demás el video está encendido, es mi
+  pantalla).
+- Si la llamada se vuelve a armar mientras presento (reconexión o «Reintentar»), el gestor vuelve a pedir el turno
+  después de `rtc:join`; si otra persona lo tomó, deja de compartir y lo explica.
+- Si el servidor no responde `screen:state` (TIMEOUT) se sigue presentando: la llamada no depende de ese aviso.
 
-> **Decisión (Sprint 5):** como el servidor todavía no tiene un evento para esto, se usa el canal de datos
-> P2P. Si el BE Lead publica un evento (por ejemplo `screen:state` con `{ roomId, presentando }` y su
-> difusión `{ peerId, uid, presentando }`), solo hay que cambiar `anunciarPresentacion` y el `peer.on('data')`
-> de `gestorLlamada.ts`; la interfaz no cambia.
+> **Cambio respecto al primer incremento de US-14:** antes se avisaba por el canal de datos de cada conexión
+> (`{"t":"pantalla","on":true}`). Con el servidor como fuente de verdad, quien entra tarde lo sabe de inmediato
+> y no pueden presentar dos personas a la vez. Solo cambiaron `anunciarPresentacion` y la escucha de
+> `screen:state` en `gestorLlamada.ts`, y el pedido del turno en `useLlamada.ts`; la interfaz no cambia.
+> **Orden de despliegue:** primero `backend-realtime` (Render) y después el frontend (Vercel).
 
 ### 7.2 Casos
 
 | Caso | Qué pasa | Qué ve el estudiante |
 |---|---|---|
 | «Compartir pantalla» | El navegador abre su selector. Al elegir, la pista de la pantalla reemplaza al video propio en todas las conexiones. Si la cámara estaba encendida se detiene de verdad (se apaga la luz) | «Estás presentando tu pantalla»; el botón pasa a «Dejar de compartir»; su recuadro principal es la pantalla (sin efecto espejo) |
-| Los demás | Reciben el mensaje `pantalla` y la pantalla ocupa el recuadro principal; los demás van en una fila pequeña | «@nombre está presentando su pantalla» (aviso y lector de pantalla) |
+| Los demás | Reciben `screen:state` y la pantalla ocupa el recuadro principal; los demás van en una fila pequeña | «@nombre está presentando su pantalla» (aviso y lector de pantalla) |
+| Dos pulsan «Compartir pantalla» a la vez | El servidor da el turno a una; la otra recibe `SCREEN_BUSY`, se detiene su captura y no cambia nada | «@nombre está presentando. Cuando termine, podrás compartir tu pantalla.» |
+| Quien presenta cierra la pestaña o pierde la red | El servidor avisa `screen:state` false y `rtc:peer-left` | Vuelve la cuadrícula; «@nombre dejó de presentar» |
 | Detenerla desde la aplicación | Se envía un video negro y, si la cámara estaba encendida, se vuelve a encender (sin aviso de permiso). Si estaba apagada, sigue apagada | Vuelve la cuadrícula; «@nombre dejó de presentar» |
 | Detenerla desde el botón del navegador | La pista termina (`ended`) y pasa exactamente lo mismo que al detenerla desde la aplicación | Igual que arriba |
 | Cierra el selector sin elegir | No cambia nada en la sala ni se envía nada | Sin mensajes |
@@ -171,7 +173,7 @@ recuadro principal; eso viaja por el **canal de datos** de cada conexión simple
 | Entró sin cámara pero con micrófono | Se le envía un video negro desde el principio, así que sí puede presentar | Su recuadro muestra el avatar hasta que presenta |
 | Otra persona ya está presentando | El botón queda deshabilitado | «@nombre está presentando. Cuando termine, podrás compartir tu pantalla.» |
 | Mientras presenta | El botón de cámara queda deshabilitado (la cámara no se usa); el micrófono sigue funcionando | «Mientras compartes tu pantalla, tu cámara no se usa.» |
-| Sale de la sala o se reconecta | Se detiene la pantalla compartida. Al reconectar la llamada, se vuelve a avisar `pantalla` a los nuevos peers | — |
+| Sale de la sala o se reconecta | Al salir se detiene la pantalla compartida. Si la llamada se vuelve a armar mientras presenta, se pide otra vez el turno con `screen:state` (si otra persona lo tomó, deja de compartir) | — |
 | No se puede capturar la pantalla (ocupada, sin permiso del sistema…) | No cambia nada | «No pudimos compartir tu pantalla. Vuelve a intentarlo.» |
 
 ### 7.3 Limitaciones conocidas

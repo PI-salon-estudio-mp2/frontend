@@ -10,12 +10,16 @@ export interface EstadoMedios {
   microfono: boolean;
 }
 
-/** Otro participante de la llamada, como lo envía el servidor. */
+/**
+ * Otro participante de la llamada, como lo envía el servidor. Sprint 5 · `presentando` (US-14): está
+ * compartiendo su pantalla; viene en el ack de rtc:join, así quien entra tarde lo sabe desde el principio.
+ */
 export interface PeerRemoto extends EstadoMedios {
   peerId: string;
   uid: string;
   username: string;
   avatar: string;
+  presentando: boolean;
 }
 
 /**
@@ -31,6 +35,8 @@ export interface EventosServidorVideo {
   'rtc:peer-joined': (peer: PeerRemoto) => void;
   'rtc:signal': (datos: { from: string; signal: SenalVideo }) => void;
   'media:state': (datos: { peerId: string; uid: string } & EstadoMedios) => void;
+  /** Sprint 5 · US-14 · Alguien empezó o dejó de presentar (también `false` si se cae mientras presenta). */
+  'screen:state': (datos: { peerId: string; uid: string; presentando: boolean }) => void;
   'rtc:peer-left': (datos: { peerId: string; uid: string }) => void;
 }
 
@@ -39,32 +45,9 @@ export interface EventosClienteVideo {
   'rtc:join': (datos: { roomId: string } & EstadoMedios, ack: (r: Respuesta<{ peers: PeerRemoto[] }>) => void) => void;
   'rtc:signal': (datos: { roomId: string; to: string; signal: SenalVideo }, ack: (r: Respuesta<{ to: string }>) => void) => void;
   'media:state': (datos: { roomId: string } & EstadoMedios, ack: (r: Respuesta<EstadoMedios>) => void) => void;
+  /** Sprint 5 · US-14 · Empezar o dejar de presentar. Una persona a la vez: si otra presenta, SCREEN_BUSY. */
+  'screen:state': (datos: { roomId: string; presentando: boolean }, ack: (r: Respuesta<{ presentando: boolean }>) => void) => void;
   'rtc:leave': (datos: { roomId: string }, ack: (r: Respuesta<{ salaId: string }>) => void) => void;
-}
-
-/**
- * Sprint 5 · US-14. Quién está presentando su pantalla viaja por el canal de datos de cada conexión
- * P2P (no por el servidor): `{"t":"pantalla","on":true}`. Quien presenta lo envía al conectarse con cada
- * peer (así lo ven también los que llegan tarde) y cada vez que empieza o deja de presentar.
- * El video de la pantalla va por la misma conexión de audio y video (replaceTrack), sin renegociar.
- */
-export function codificarPresentacion(presentando: boolean): string {
-  return JSON.stringify({ t: 'pantalla', on: presentando });
-}
-
-/** Lee un mensaje del canal de datos: `true`/`false` si es de presentación, `null` si es otra cosa o está mal formado. */
-export function leerPresentacion(dato: unknown): boolean | null {
-  let cadena: string;
-  if (typeof dato === 'string') cadena = dato;
-  else if (ArrayBuffer.isView(dato)) cadena = new TextDecoder().decode(dato);
-  else return null;
-  if (cadena.length > 200) return null;
-  try {
-    const valor: unknown = JSON.parse(cadena);
-    return esObjeto(valor) && valor.t === 'pantalla' && typeof valor.on === 'boolean' ? valor.on : null;
-  } catch {
-    return null;
-  }
 }
 
 /** Si el servidor no responde rtc:config se usa un STUN público (sin TURN). */
@@ -90,7 +73,17 @@ export function leerPeer(valor: unknown): PeerRemoto | null {
     avatar: texto(valor.avatar),
     camara: valor.camara === true,
     microfono: valor.microfono === true,
+    presentando: valor.presentando === true,
   };
+}
+
+/**
+ * Sprint 5 · US-14 · Aviso `screen:state` del servidor. Quién presenta lo decide el servidor (una persona
+ * a la vez por sala); el video de la pantalla va por la misma conexión P2P (replaceTrack), sin renegociar.
+ */
+export function leerEstadoPantalla(valor: unknown): { peerId: string; presentando: boolean } | null {
+  if (!esObjeto(valor) || !texto(valor.peerId) || typeof valor.presentando !== 'boolean') return null;
+  return { peerId: texto(valor.peerId), presentando: valor.presentando };
 }
 
 export function leerPeers(valor: unknown): PeerRemoto[] {
@@ -117,5 +110,6 @@ export function leerIceServers(valor: unknown): RTCIceServer[] {
 export const MENSAJES_VIDEO: Record<string, string> = {
   NOT_IN_ROOM: 'Primero tienes que entrar a la sala.',
   PEER_NOT_FOUND: 'Esa persona ya no está en la llamada.',
+  SCREEN_BUSY: 'Otra persona está presentando. Cuando termine, podrás compartir tu pantalla.',
   TIMEOUT: 'El video no está disponible ahora: el servidor no respondió. El chat sigue funcionando.',
 };

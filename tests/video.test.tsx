@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { codificarPresentacion, ICE_RESPALDO, leerIceServers, leerPresentacion, leerSenal } from '../src/features/video/contratoVideo';
+import { ICE_RESPALDO, leerEstadoPantalla, leerIceServers, leerPeer, leerSenal } from '../src/features/video/contratoVideo';
 import { GestorLlamada, type CanalVideo, type ParticipanteVideo } from '../src/features/video/gestorLlamada';
 import { motivoDelError, obtenerMedios, obtenerPantalla, textoPantallaNoComparte, vigilarPistas } from '../src/features/video/medios';
 
@@ -31,8 +31,15 @@ class PeerFalso {
   }
 }
 
-function montar(respuestaJoin: unknown = { ok: true, data: { peers: [] } }, esperaMs = 1_000, streamLocal: MediaStream | null = null) {
+function montar(
+  respuestaJoin: unknown = { ok: true, data: { peers: [] } },
+  esperaMs = 1_000,
+  streamLocal: MediaStream | null = null,
+  extra: { presentando?: boolean; alRechazarPresentacion?: (mensaje: string) => void } = {},
+) {
   const enviados: { evento: string; datos: Record<string, unknown> }[] = [];
+  /** Lo que responde el servidor a screen:state (se puede cambiar en cada prueba). */
+  const respuestas: Record<string, unknown> = { 'screen:state': { ok: true, data: {} } };
   const oyentes = new Map<string, (d: unknown) => void>();
   const peers: PeerFalso[] = [];
   let ultimos: ParticipanteVideo[] = [];
@@ -40,7 +47,7 @@ function montar(respuestaJoin: unknown = { ok: true, data: { peers: [] } }, espe
   const canal: CanalVideo = {
     pedir: async (evento, datos) => {
       enviados.push({ evento, datos: datos as Record<string, unknown> });
-      return respuestaJoin as never;
+      return (respuestas[evento] ?? respuestaJoin) as never;
     },
     enviar: (evento, datos) => { enviados.push({ evento, datos: datos as Record<string, unknown> }); },
     escuchar: (evento, fn) => {
@@ -62,12 +69,13 @@ function montar(respuestaJoin: unknown = { ok: true, data: { peers: [] } }, espe
     alCambiar: (lista) => { ultimos = lista; },
     esperaMs,
     generarId: () => `c${++n}`,
+    ...extra,
   });
   const servidor = (evento: string, dato: unknown) => oyentes.get(evento)?.(dato);
-  return { gestor, enviados, oyentes, peers, servidor, lista: () => ultimos };
+  return { gestor, enviados, oyentes, peers, servidor, respuestas, lista: () => ultimos };
 }
 
-const peer = (peerId: string, extra = {}) => ({ peerId, uid: `uid-${peerId}`, username: peerId, avatar: 'azul', camara: true, microfono: true, ...extra });
+const peer = (peerId: string, extra = {}) => ({ peerId, uid: `uid-${peerId}`, username: peerId, avatar: 'azul', camara: true, microfono: true, presentando: false, ...extra });
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- Malla P2P (TS-03 · US-12) ----------
@@ -320,60 +328,85 @@ describe('Micrófono o cámara que se desconectan (US-13)', () => {
 
 // ---------- Compartir pantalla (US-14) ----------
 
-describe('Aviso de «estoy presentando» por el canal de datos (US-14)', () => {
-  const ENCENDIDO = '{"t":"pantalla","on":true}';
-  const APAGADO = '{"t":"pantalla","on":false}';
-
-  it('el mensaje es un JSON corto y se lee igual venga como texto o como bytes', () => {
-    expect(codificarPresentacion(true)).toBe(ENCENDIDO);
-    expect(leerPresentacion(ENCENDIDO)).toBe(true);
-    expect(leerPresentacion(new TextEncoder().encode(APAGADO))).toBe(false);
+describe('Quién presenta lo decide y lo avisa el servidor: screen:state (US-14 · Sprint 5)', () => {
+  it('lee el aviso del servidor y descarta lo mal formado', () => {
+    expect(leerEstadoPantalla({ peerId: 'B', uid: 'u', presentando: true })).toEqual({ peerId: 'B', presentando: true });
+    expect(leerEstadoPantalla({ peerId: 'B', presentando: 'si' })).toBeNull();
+    expect(leerEstadoPantalla({ presentando: true })).toBeNull();
+    expect(leerEstadoPantalla(null)).toBeNull();
+    expect(leerPeer(peer('B', { presentando: true }))?.presentando).toBe(true);
+    expect(leerPeer({ peerId: 'B' })?.presentando).toBe(false);
   });
 
-  it('descarta lo que no es de presentación o viene mal formado', () => {
-    expect(leerPresentacion('hola')).toBeNull();
-    expect(leerPresentacion('{"t":"otra","on":true}')).toBeNull();
-    expect(leerPresentacion('{"t":"pantalla","on":"si"}')).toBeNull();
-    expect(leerPresentacion(42)).toBeNull();
-    expect(leerPresentacion(`{"t":"pantalla","on":true,"x":"${'a'.repeat(300)}"}`)).toBeNull();
-  });
-
-  it('avisa a quienes ya están conectados y a los que se conectan después (llegada tardía)', async () => {
-    const m = montar({ ok: true, data: { peers: [peer('B'), peer('C')] } });
-    await m.gestor.entrar();
-    m.peers[0].emitir('connect'); // B ya está conectado; C todavía no
-    m.gestor.anunciarPresentacion(true);
-    expect(m.peers[0].enviadas).toEqual([ENCENDIDO]);
-    expect(m.peers[1].enviadas).toEqual([]);
-    m.peers[1].emitir('connect'); // C se conecta mientras presento: lo sabe desde el primer momento
-    expect(m.peers[1].enviadas).toEqual([ENCENDIDO]);
-    m.gestor.anunciarPresentacion(false);
-    expect(m.peers[0].enviadas.at(-1)).toBe(APAGADO);
-    m.gestor.salir();
-  });
-
-  it('si no estoy presentando, no manda nada al conectarse', async () => {
+  it('empezar y dejar de presentar se piden al servidor con screen:state', async () => {
     const m = montar({ ok: true, data: { peers: [peer('B')] } });
     await m.gestor.entrar();
-    m.peers[0].emitir('connect');
-    expect(m.peers[0].enviadas).toEqual([]);
+    const r = await m.gestor.anunciarPresentacion(true);
+    expect(r.ok).toBe(true);
+    expect(m.enviados.at(-1)).toEqual({ evento: 'screen:state', datos: { roomId: 'K7P2QX9M', presentando: true } });
+    await m.gestor.anunciarPresentacion(false);
+    expect(m.enviados.at(-1)).toEqual({ evento: 'screen:state', datos: { roomId: 'K7P2QX9M', presentando: false } });
+    expect(m.peers[0].enviadas).toEqual([]); // ya no se usa el canal de datos
     m.gestor.salir();
   });
 
-  it('muestra quién presenta según lo que llega, y deja de mostrarlo si su conexión falla', async () => {
+  it('si otra persona ya presenta, el servidor responde SCREEN_BUSY con su nombre', async () => {
+    const m = montar({ ok: true, data: { peers: [peer('B', { presentando: true })] } });
+    await m.gestor.entrar();
+    m.respuestas['screen:state'] = { ok: false, error: { code: 'SCREEN_BUSY', message: '@B está presentando. Cuando termine, podrás compartir tu pantalla.' } };
+    const r = await m.gestor.anunciarPresentacion(true);
+    expect(r).toMatchObject({ ok: false, error: { code: 'SCREEN_BUSY' } });
+    m.gestor.salir();
+  });
+
+  it('quien entra tarde sabe quién presenta desde el ack de rtc:join, antes de que llegue el video', async () => {
+    const m = montar({ ok: true, data: { peers: [peer('B', { presentando: true }), peer('C')] } });
+    await m.gestor.entrar();
+    expect(m.lista().map((p) => [p.peerId, p.estado, p.presentando])).toEqual([['B', 'conectando', true], ['C', 'conectando', false]]);
+    m.gestor.salir();
+  });
+
+  it('muestra quién presenta según screen:state, y lo mantiene aunque falle su conexión (lo dice el servidor)', async () => {
     const m = montar({ ok: true, data: { peers: [peer('B'), peer('C')] } });
     await m.gestor.entrar();
     m.peers[0].emitir('connect');
     expect(m.lista().map((p) => p.presentando)).toEqual([false, false]);
-    m.peers[0].emitir('data', ENCENDIDO);
+    m.servidor('screen:state', { peerId: 'B', uid: 'uid-B', presentando: true });
     expect(m.lista().map((p) => p.presentando)).toEqual([true, false]);
-    m.peers[0].emitir('data', 'basura');
+    m.servidor('screen:state', { peerId: 'B', presentando: 'basura' });
     expect(m.lista()[0].presentando).toBe(true);
-    m.peers[0].emitir('data', new TextEncoder().encode(APAGADO));
-    expect(m.lista()[0].presentando).toBe(false);
-    m.peers[0].emitir('data', ENCENDIDO);
+    m.servidor('screen:state', { peerId: 'X', presentando: true }); // alguien que no está: se ignora
     m.peers[0].emitir('error', new Error('Connection failed'));
-    expect(m.lista()[0]).toMatchObject({ estado: 'fallida', presentando: false });
+    expect(m.lista()[0]).toMatchObject({ estado: 'fallida', presentando: true });
+    m.servidor('screen:state', { peerId: 'B', uid: 'uid-B', presentando: false });
+    expect(m.lista()[0].presentando).toBe(false);
+    m.gestor.salir();
+  });
+
+  it('quien presenta y se va deja de figurar (screen:state false y luego rtc:peer-left)', async () => {
+    const m = montar({ ok: true, data: { peers: [peer('B', { presentando: true })] } });
+    await m.gestor.entrar();
+    m.servidor('screen:state', { peerId: 'B', uid: 'uid-B', presentando: false });
+    expect(m.lista()[0].presentando).toBe(false);
+    m.servidor('rtc:peer-left', { peerId: 'B', uid: 'uid-B' });
+    expect(m.lista()).toEqual([]);
+    m.gestor.salir();
+  });
+
+  it('al volver a entrar presentando, vuelve a pedir el turno; si otra persona lo tomó, avisa para dejar de compartir', async () => {
+    const rechazos: string[] = [];
+    const m = montar({ ok: true, data: { peers: [peer('B')] } }, 1_000, null, { presentando: true, alRechazarPresentacion: (t) => rechazos.push(t) });
+    m.respuestas['screen:state'] = { ok: false, error: { code: 'SCREEN_BUSY', message: '@B está presentando.' } };
+    await m.gestor.entrar();
+    expect(m.enviados.map((e) => e.evento)).toEqual(['rtc:join', 'screen:state']);
+    expect(rechazos).toEqual(['@B está presentando.']);
+    m.gestor.salir();
+  });
+
+  it('si no estaba presentando, al entrar no pide el turno', async () => {
+    const m = montar({ ok: true, data: { peers: [peer('B')] } });
+    await m.gestor.entrar();
+    expect(m.enviados.map((e) => e.evento)).toEqual(['rtc:join']);
     m.gestor.salir();
   });
 
