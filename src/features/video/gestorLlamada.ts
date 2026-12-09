@@ -6,11 +6,10 @@
 import type { Instance, Options } from 'simple-peer/simplepeer.min.js';
 import type { Respuesta } from '../tiempo-real/contrato';
 import {
-  codificarPresentacion,
   ESPERA_CONEXION_PEER_MS,
+  leerEstadoPantalla,
   leerPeer,
   leerPeers,
-  leerPresentacion,
   leerSenal,
   type EstadoMedios,
   type PeerRemoto,
@@ -18,12 +17,13 @@ import {
 
 export type EstadoPeer = 'conectando' | 'conectado' | 'fallida';
 
-/** Lo que la interfaz necesita de cada participante remoto. */
+/**
+ * Lo que la interfaz necesita de cada participante remoto. `presentando` (de PeerRemoto, US-14): está
+ * compartiendo su pantalla; lo dice el servidor (ack de rtc:join, rtc:peer-joined y screen:state).
+ */
 export interface ParticipanteVideo extends PeerRemoto {
   estado: EstadoPeer;
   stream: MediaStream | null;
-  /** US-14 · Está compartiendo su pantalla: su video es el escritorio, no la cámara. */
-  presentando: boolean;
 }
 
 /** Lo mínimo del socket que usa el gestor. */
@@ -48,6 +48,11 @@ export interface OpcionesGestor {
   generarId?: () => string;
   /** US-14 · Ya está compartiendo la pantalla al armar la llamada (por ejemplo, al reintentar). */
   presentando?: boolean;
+  /**
+   * US-14 · Volvió a entrar a la llamada presentando, pero mientras tanto otra persona empezó a presentar
+   * (SCREEN_BUSY): hay que dejar de compartir y explicar por qué.
+   */
+  alRechazarPresentacion?: (mensaje: string) => void;
 }
 
 interface Conexion {
@@ -56,7 +61,6 @@ interface Conexion {
   conexionId: string;
   estado: EstadoPeer;
   stream: MediaStream | null;
-  presentando: boolean;
   timer?: ReturnType<typeof setTimeout>;
 }
 
@@ -85,6 +89,7 @@ export class GestorLlamada {
       canal.escuchar('rtc:peer-joined', (d) => this.alUnirse(d)),
       canal.escuchar('rtc:signal', (d) => this.alSenal(d)),
       canal.escuchar('media:state', (d) => this.alCambiarMedios(d)),
+      canal.escuchar('screen:state', (d) => this.alCambiarPantalla(d)),
       canal.escuchar('rtc:peer-left', (d) => this.alSalir(d)),
     ];
     const respuesta = await canal.pedir('rtc:join', { roomId: this.op.roomId, ...this.medios });
@@ -96,6 +101,11 @@ export class GestorLlamada {
     const peers = leerPeers(respuesta.data);
     for (const info of peers) this.conectar(info, true);
     this.avisar();
+    // Volvió a entrar (reconexión o «Reintentar») mientras presentaba: el servidor lo trata como nuevo.
+    if (this.presentando) {
+      const pantalla = await this.anunciarPresentacion(true);
+      if (!pantalla.ok && pantalla.error.code === 'SCREEN_BUSY') this.op.alRechazarPresentacion?.(pantalla.error.message);
+    }
     return { ok: true, data: { peers: peers.length } };
   }
 
@@ -106,13 +116,15 @@ export class GestorLlamada {
   }
 
   /**
-   * US-14 · Avisa a todos los peers que empecé o dejé de compartir pantalla (por el canal de datos).
-   * A los que se conecten después se les avisa al conectarse.
+   * US-14 · Pide al servidor empezar o dejar de presentar (screen:state); el servidor avisa a todos y a los
+   * que entren después. Responde SCREEN_BUSY si otra persona ya presenta: en ese caso no se presenta.
    */
-  anunciarPresentacion(presentando: boolean) {
+  async anunciarPresentacion(presentando: boolean): Promise<Respuesta<unknown>> {
     this.presentando = presentando;
-    if (this.cerrado) return;
-    for (const conexion of this.conexiones.values()) this.enviarPresentacion(conexion);
+    if (this.cerrado) return { ok: true, data: { presentando } };
+    const respuesta = await this.op.canal.pedir('screen:state', { roomId: this.op.roomId, presentando });
+    if (!respuesta.ok && respuesta.error.code === 'SCREEN_BUSY') this.presentando = false;
+    return respuesta;
   }
 
   /**
@@ -152,7 +164,7 @@ export class GestorLlamada {
   }
 
   participantes(): ParticipanteVideo[] {
-    return [...this.conexiones.values()].map((c) => ({ ...c.info, estado: c.estado, stream: c.stream, presentando: c.presentando }));
+    return [...this.conexiones.values()].map((c) => ({ ...c.info, estado: c.estado, stream: c.stream }));
   }
 
   // ---------- Eventos del servidor ----------
@@ -163,7 +175,7 @@ export class GestorLlamada {
     // Entró alguien: él es el iniciador, aquí se espera su oferta.
     const anterior = this.conexiones.get(info.peerId);
     if (anterior) this.destruir(anterior);
-    const conexion: Conexion = { info, peer: null, conexionId: '', estado: 'conectando', stream: null, presentando: false };
+    const conexion: Conexion = { info, peer: null, conexionId: '', estado: 'conectando', stream: null };
     this.conexiones.set(info.peerId, conexion);
     this.vigilar(conexion);
     this.avisar();
@@ -179,7 +191,7 @@ export class GestorLlamada {
     if (!conexion || conexion.conexionId !== signal.c || !conexion.peer) {
       // Señal de una conexión nueva (o de un «Reintentar» del otro lado): solo la abre una oferta.
       if (!esOferta) return;
-      const info = conexion?.info ?? { peerId: from, uid: '', username: '', avatar: '', camara: false, microfono: false };
+      const info = conexion?.info ?? { peerId: from, uid: '', username: '', avatar: '', camara: false, microfono: false, presentando: false };
       conexion = this.conectar(info, false, signal.c);
       this.avisar();
     }
@@ -191,6 +203,15 @@ export class GestorLlamada {
     const conexion = typeof d?.peerId === 'string' ? this.conexiones.get(d.peerId) : undefined;
     if (!conexion) return;
     conexion.info = { ...conexion.info, camara: d!.camara === true, microfono: d!.microfono === true };
+    this.avisar();
+  }
+
+  /** US-14 · Alguien empezó o dejó de presentar (lo decide y lo avisa el servidor). */
+  private alCambiarPantalla(dato: unknown) {
+    const d = leerEstadoPantalla(dato);
+    const conexion = d ? this.conexiones.get(d.peerId) : undefined;
+    if (!d || !conexion || conexion.info.presentando === d.presentando) return;
+    conexion.info = { ...conexion.info, presentando: d.presentando };
     this.avisar();
   }
 
@@ -217,7 +238,7 @@ export class GestorLlamada {
       // Quien entra solo con el chat no transmite, pero igual tiene que recibir audio y video.
       offerOptions: { offerToReceiveAudio: true, offerToReceiveVideo: true },
     });
-    const conexion: Conexion = { info, peer, conexionId, estado: 'conectando', stream: null, presentando: false };
+    const conexion: Conexion = { info, peer, conexionId, estado: 'conectando', stream: null };
     this.conexiones.set(info.peerId, conexion);
     const vigente = () => this.conexiones.get(info.peerId) === conexion && !this.cerrado;
 
@@ -235,14 +256,6 @@ export class GestorLlamada {
       if (!vigente()) return;
       clearTimeout(conexion.timer);
       conexion.estado = 'conectado';
-      // Si estoy presentando, el que acaba de conectarse (o llegó tarde) lo sabe desde el primer momento.
-      if (this.presentando) this.enviarPresentacion(conexion);
-      this.avisar();
-    });
-    peer.on('data', (dato) => {
-      const presentando = leerPresentacion(dato);
-      if (presentando === null || !vigente() || conexion.presentando === presentando) return;
-      conexion.presentando = presentando;
       this.avisar();
     });
     const fallar = () => { if (vigente()) this.marcarFallida(conexion); };
@@ -266,18 +279,7 @@ export class GestorLlamada {
     this.destruir(conexion);
     conexion.estado = 'fallida';
     conexion.stream = null;
-    conexion.presentando = false;
     this.avisar();
-  }
-
-  /** Manda mi estado de presentación por el canal de datos de esa conexión, si ya está lista. */
-  private enviarPresentacion(conexion: Conexion) {
-    if (conexion.estado !== 'conectado' || !conexion.peer || conexion.peer.destroyed) return;
-    try {
-      conexion.peer.send(codificarPresentacion(this.presentando));
-    } catch {
-      // El canal de datos todavía no está abierto: se vuelve a enviar al conectarse.
-    }
   }
 
   private destruir(conexion: Conexion) {
