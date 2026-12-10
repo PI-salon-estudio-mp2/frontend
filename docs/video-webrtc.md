@@ -123,7 +123,8 @@ No hay eventos nuevos: el estado de cámara y micrófono sigue viajando con `rtc
 Accesibilidad: los botones tienen un texto que dice la acción («Silenciar», «Activar micrófono»,
 «Apagar cámara», «Encender cámara»), por eso no llevan `aria-pressed`; una región `role="status"` anuncia
 «Micrófono silenciado. Cámara encendida.» al cambiar. Los íconos tachados siempre van con texto para el
-lector de pantalla (WCAG 1.4.1).
+lector de pantalla (WCAG 1.4.1). Cada botón lleva además `title` con su nombre o descripción al pasar el
+mouse (también el de compartir pantalla, que en ventana angosta es solo el ícono; #59).
 
 
 ## 7. Sprint 5 · US-14 · Compartir pantalla
@@ -161,18 +162,18 @@ avisa el **servidor** con el evento `screen:state` (contrato del BE Lead publica
 
 | Caso | Qué pasa | Qué ve el estudiante |
 |---|---|---|
-| «Compartir pantalla» | El navegador abre su selector. Al elegir, la pista de la pantalla reemplaza al video propio en todas las conexiones. Si la cámara estaba encendida se detiene de verdad (se apaga la luz) | «Estás presentando tu pantalla»; el botón pasa a «Dejar de compartir»; su recuadro principal es la pantalla (sin efecto espejo) |
+| «Compartir pantalla» | El navegador abre su selector. Al elegir, la pista de la pantalla reemplaza al video propio en todas las conexiones. Si la cámara estaba encendida se detiene de verdad (se apaga la luz) | El recuadro principal pasa a ser el aviso «Estás presentando tu pantalla» con el botón «Dejar de compartir» (no ve su propia pantalla repetida: efecto espejo, #60); el botón de la barra pasa a «Dejar de compartir» |
 | Los demás | Reciben `screen:state` y la pantalla ocupa el recuadro principal; los demás van en una fila pequeña | «@nombre está presentando su pantalla» (aviso y lector de pantalla) |
 | Dos pulsan «Compartir pantalla» a la vez | El servidor da el turno a una; la otra recibe `SCREEN_BUSY`, se detiene su captura y no cambia nada | «@nombre está presentando. Cuando termine, podrás compartir tu pantalla.» |
 | Quien presenta cierra la pestaña o pierde la red | El servidor avisa `screen:state` false y `rtc:peer-left` | Vuelve la cuadrícula; «@nombre dejó de presentar» |
 | Detenerla desde la aplicación | Se envía un video negro y, si la cámara estaba encendida, se vuelve a encender (sin aviso de permiso). Si estaba apagada, sigue apagada | Vuelve la cuadrícula; «@nombre dejó de presentar» |
 | Detenerla desde el botón del navegador | La pista termina (`ended`) y pasa exactamente lo mismo que al detenerla desde la aplicación | Igual que arriba |
 | Cierra el selector sin elegir | No cambia nada en la sala ni se envía nada | Sin mensajes |
-| El navegador no permite compartir (casi todos los celulares) | El botón queda **deshabilitado** y la explicación se lee debajo | «Tu navegador no permite compartir pantalla. Usa Chrome, Edge o Firefox en un computador.» |
+| El navegador no permite compartir (casi todos los celulares) | El botón **no se muestra** y la sala lo explica **una sola vez**, con un aviso que se cierra con «Entendido» (la barra fija queda solo con micrófono y cámara, #61) | «Tu navegador no permite compartir pantalla. Usa Chrome, Edge o Firefox en un computador.» |
 | Entró solo con el chat | El botón queda deshabilitado (no hay un video que reemplazar) | «Para presentar, entra a la llamada con tu cámara y tu micrófono.» |
 | Entró sin cámara pero con micrófono | Se le envía un video negro desde el principio, así que sí puede presentar | Su recuadro muestra el avatar hasta que presenta |
 | Otra persona ya está presentando | El botón queda deshabilitado | «@nombre está presentando. Cuando termine, podrás compartir tu pantalla.» |
-| Mientras presenta | El botón de cámara queda deshabilitado (la cámara no se usa); el micrófono sigue funcionando | «Mientras compartes tu pantalla, tu cámara no se usa.» |
+| Mientras presenta | El botón de cámara queda deshabilitado y dice «Cámara en pausa» (no invita a una acción imposible, #64); el micrófono sigue funcionando | «Mientras compartes tu pantalla, tu cámara no se usa.» |
 | Sale de la sala o se reconecta | Al salir se detiene la pantalla compartida. Si la llamada se vuelve a armar mientras presenta, se pide otra vez el turno con `screen:state` (si otra persona lo tomó, deja de compartir) | — |
 | No se puede capturar la pantalla (ocupada, sin permiso del sistema…) | No cambia nada | «No pudimos compartir tu pantalla. Vuelve a intentarlo.» |
 

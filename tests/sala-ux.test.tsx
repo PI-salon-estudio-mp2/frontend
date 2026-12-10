@@ -1,12 +1,17 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Participantes } from '../src/features/sala/Participantes';
 import { contarNoLeidos, PestanasSala, pestanaConTecla } from '../src/features/sala/PestanasSala';
 import type { Mensaje } from '../src/features/tiempo-real/contrato';
 import { RecuadroVideo } from '../src/features/video/RecuadroVideo';
 import { ControlesLlamada, SalaVideo, type Llamada } from '../src/features/video/SalaVideo';
 
-afterEach(cleanup);
+// jsdom no reproduce video: play() se simula para poder montar la sala completa con un stream.
+beforeEach(() => { vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+/** Stream falso (sin pistas): solo para que los recuadros de video puedan montarse en jsdom. */
+const streamFalso = { getVideoTracks: () => [], getAudioTracks: () => [], getTracks: () => [] } as unknown as MediaStream;
 
 /** Llamada falsa: solo lo que usan los componentes de la sala. */
 function llamadaDePrueba(cambios: Partial<Llamada> = {}): Llamada {
@@ -14,7 +19,7 @@ function llamadaDePrueba(cambios: Partial<Llamada> = {}): Llamada {
     fase: { fase: 'en-llamada' },
     entradaDirecta: false,
     dentro: true,
-    medios: { stream: {} as MediaStream, camara: true, microfono: true, tieneCamara: true, tieneMicrofono: true },
+    medios: { stream: streamFalso, camara: true, microfono: true, tieneCamara: true, tieneMicrofono: true },
     participantes: [],
     hablando: new Set<string>(),
     activarMedios: vi.fn(),
@@ -25,6 +30,7 @@ function llamadaDePrueba(cambios: Partial<Llamada> = {}): Llamada {
     reintentarPeer: vi.fn(),
     reintentarLlamada: vi.fn(),
     presentando: false,
+    soportaCompartir: true,
     compartirPantalla: vi.fn(),
     dejarDeCompartir: vi.fn(),
     ...cambios,
@@ -202,7 +208,9 @@ describe('compartir pantalla (US-14)', () => {
     render(<ControlesLlamada llamada={llamada} />);
     fireEvent.click(screen.getByRole('button', { name: 'Dejar de compartir' }));
     expect(llamada.dejarDeCompartir).toHaveBeenCalled();
-    expect((screen.getByRole('button', { name: 'Encender cámara' }) as HTMLButtonElement).disabled).toBe(true);
+    // #64 · Deshabilitado y describe el estado, no una acción imposible.
+    expect((screen.getByRole('button', { name: 'Cámara en pausa' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Encender cámara' })).toBeNull();
     expect(screen.getByText('Mientras compartes tu pantalla, tu cámara no se usa.')).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe('Micrófono activado. Cámara apagada. Estás presentando tu pantalla.');
   });
@@ -230,5 +238,77 @@ describe('celular en horizontal (pantalla baja)', () => {
   it('las pestañas dejan de ser fijas (corto:static) para no tapar el video', () => {
     render(<PestanasSala base="s" actual="video" onCambiar={vi.fn()} noLeidos={0} />);
     expect(screen.getByRole('tablist', { name: 'Secciones de la sala' }).className).toContain('corto:static');
+  });
+});
+
+describe('controles de la llamada: nombre al pasar el mouse (#59)', () => {
+  it('micrófono, cámara y compartir pantalla llevan title, y cambian con el estado', () => {
+    const { unmount } = render(<ControlesLlamada llamada={llamadaDePrueba()} />);
+    expect(screen.getByRole('button', { name: 'Silenciar' }).getAttribute('title')).toBe('Silenciar micrófono');
+    expect(screen.getByRole('button', { name: 'Apagar cámara' }).getAttribute('title')).toBe('Apagar cámara');
+    expect(screen.getByRole('button', { name: 'Compartir pantalla' }).getAttribute('title')).toBe('Compartir tu pantalla con la sala');
+    unmount();
+
+    render(<ControlesLlamada llamada={llamadaDePrueba({
+      presentando: true,
+      medios: { stream: {} as MediaStream, camara: false, microfono: false, tieneCamara: true, tieneMicrofono: true },
+    })} />);
+    expect(screen.getByRole('button', { name: 'Activar micrófono' }).getAttribute('title')).toBe('Activar micrófono');
+    expect(screen.getByRole('button', { name: 'Cámara en pausa' }).getAttribute('title')).toBe('Mientras presentas, tu cámara no se usa');
+    expect(screen.getByRole('button', { name: 'Dejar de compartir' }).getAttribute('title')).toBe('Dejar de compartir y volver a tu cámara');
+  });
+});
+
+describe('navegador sin compartir pantalla (#61)', () => {
+  it('no hay botón de compartir ni explicación fija en la barra de controles', () => {
+    render(<ControlesLlamada llamada={llamadaDePrueba({ soportaCompartir: false, sinPantalla: 'Tu navegador no permite compartir pantalla. Usa Chrome, Edge o Firefox en un computador.' })} />);
+    expect(screen.queryByRole('button', { name: 'Compartir pantalla' })).toBeNull();
+    expect(screen.queryByText(/no permite compartir pantalla/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Silenciar' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Apagar cámara' })).toBeTruthy();
+  });
+
+  it('se explica una sola vez en la sala y se puede cerrar con «Entendido»', () => {
+    const llamada = llamadaDePrueba({ soportaCompartir: false });
+    render(<SalaVideo llamada={llamada} yo={{ username: 'ana', avatar: 'verde' }} sala={{ id: 'AZA-04K', nombre: 'Álgebra' }} controlesFuera />);
+    expect(screen.getAllByText(/no permite compartir pantalla/)).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Entendido' }));
+    expect(screen.queryByText(/no permite compartir pantalla/)).toBeNull();
+  });
+
+  it('si el navegador sí lo permite, no aparece el aviso', () => {
+    render(<SalaVideo llamada={llamadaDePrueba()} yo={{ username: 'ana', avatar: 'verde' }} sala={{ id: 'AZA-04K', nombre: 'Álgebra' }} controlesFuera />);
+    expect(screen.queryByText('Compartir pantalla no está disponible aquí')).toBeNull();
+  });
+});
+
+describe('quien presenta no ve su pantalla repetida (#60)', () => {
+  const yo = { username: 'ana', avatar: 'verde' };
+  const sala = { id: 'AZA-04K', nombre: 'Álgebra' };
+
+  it('en el recuadro principal ve «Estás presentando tu pantalla» con el botón para dejar de compartir, y no su propio video', () => {
+    const llamada = llamadaDePrueba({ presentando: true });
+    const { container } = render(<SalaVideo llamada={llamada} yo={yo} sala={sala} controlesFuera />);
+    expect(screen.getAllByText('Estás presentando tu pantalla')).toHaveLength(1);
+    expect(container.querySelector('video')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Dejar de compartir' }));
+    expect(llamada.dejarDeCompartir).toHaveBeenCalled();
+  });
+
+  it('los demás participantes siguen en la fila pequeña de abajo', () => {
+    const llamada = llamadaDePrueba({
+      presentando: true,
+      participantes: [{ peerId: 'B', uid: 'uid-B', username: 'luis', avatar: 'azul', camara: true, microfono: true, estado: 'conectado', stream: null, presentando: false }],
+    });
+    render(<SalaVideo llamada={llamada} yo={yo} sala={sala} controlesFuera />);
+    expect(screen.getByRole('group', { name: /Video de @luis/ })).toBeTruthy();
+  });
+
+  it('quien no presenta sigue viendo la pantalla del presentador como recuadro principal', () => {
+    const presentador = { peerId: 'B', uid: 'uid-B', username: 'luis', avatar: 'azul', camara: true, microfono: true, estado: 'conectado' as const, stream: null, presentando: true };
+    const llamada = llamadaDePrueba({ participantes: [presentador], presentador });
+    render(<SalaVideo llamada={llamada} yo={yo} sala={sala} controlesFuera />);
+    expect(screen.getByRole('group', { name: 'Video de @luis, presentando su pantalla' })).toBeTruthy();
+    expect(screen.queryByText('Estás presentando tu pantalla')).toBeNull();
   });
 });

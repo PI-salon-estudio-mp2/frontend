@@ -35,7 +35,7 @@ const MENSAJES_POR_CODIGO: Record<string, string> = {
   INVALID_DATA: 'El dato guardado en la base de datos no tiene el formato correcto.',
   DB_UNAVAILABLE: 'El servidor no pudo conectarse con la base de datos. Inténtalo de nuevo en unos segundos.',
   INTERNAL_ERROR: 'El servidor tuvo un problema. Inténtalo de nuevo en unos segundos.',
-  ROOM_CODE_UNAVAILABLE: 'No encontramos un código disponible. Inténtalo de nuevo.',
+  ROOM_CODE_UNAVAILABLE: 'No encontramos un ID disponible. Inténtalo de nuevo.',
   USERNAME_TAKEN: MENSAJE_USERNAME_EN_USO,
   EMAIL_TAKEN: MENSAJE_CORREO_EN_USO_REGISTRO,
   VALIDATION_ERROR: 'Revisa los datos del formulario e inténtalo de nuevo.',

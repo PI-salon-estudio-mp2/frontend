@@ -54,7 +54,7 @@ export function TarjetaSala({ sala, notificarCopia, onEliminada }: {
       <div role="alert" aria-atomic="true">
         {errorCopia && (
           <Alert tone="danger" title="No pudimos copiar el ID">
-            Vuelve a pulsar «Copiar ID» o selecciona el código y cópialo manualmente.
+            Vuelve a pulsar «Copiar ID» o selecciona el ID y cópialo manualmente.
           </Alert>
         )}
       </div>
