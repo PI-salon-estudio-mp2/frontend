@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+
+/*
+ * Pantalla baja (celular en horizontal: ~360 px de alto). Con ella las barras que en celular quedan fijas
+ * (encabezado, «Salir de la sala», pestañas y controles de la llamada) pasan a ir en el flujo de la página:
+ * si no, juntas ocupan casi toda la altura y el video no se ve. Uso: `corto:static`.
+ */
+@custom-variant corto (@media (max-height: 32rem));
+
 /*
  * GUÍA VISUAL — tokens de diseño
  * ------------------------------------------------------------------

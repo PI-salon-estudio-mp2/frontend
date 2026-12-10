@@ -92,11 +92,11 @@ it('si la API responde 403 lo explica y no quita la sala', async () => {
   expect(screen.getByRole('heading', { name: 'Química' })).toBeTruthy();
 });
 
-it('dentro de la sala, el anfitrión ve «Editar nombre» y «Eliminar»; el invitado no', () => {
+it('dentro de la sala, el anfitrión ve «Editar nombre» pero no «Eliminar» (no se borra una reunión en curso); el invitado no ve ninguno', () => {
   salaEnVivo.valor = enSala('administrador');
   const { unmount } = montar(rutaSala('K7P2QX9M'));
   expect(screen.getByRole('link', { name: 'Editar nombre de Química' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Eliminar la sala Química' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Eliminar/ })).toBeNull();
   unmount();
 
   salaEnVivo.valor = enSala('invitado');
