@@ -484,6 +484,8 @@ export function useLlamada(roomId: string, sesion: number, uid = '') {
     avisoPantalla,
     presentando,
     presentador,
+    /** El navegador permite compartir pantalla (casi ningún celular): si no, el botón no se muestra y se explica una vez (#61). */
+    soportaCompartir,
     sinPantalla,
     compartirPantalla,
     dejarDeCompartir,

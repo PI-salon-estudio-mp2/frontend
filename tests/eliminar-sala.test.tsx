@@ -122,3 +122,14 @@ it('si el anfitrión elimina la sala con un invitado dentro, este vuelve al pane
   expect(await screen.findByText('El anfitrión eliminó la sala «Química»')).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Mis salas' })).toBeTruthy();
 });
+
+it('«Editar nombre» y «Salir de la sala» se distinguen de un vistazo (#62)', () => {
+  salaEnVivo.valor = enSala('administrador');
+  montar(rutaSala('K7P2QX9M'));
+  const editar = screen.getByRole('link', { name: 'Editar nombre de Química' });
+  const salir = screen.getAllByRole('link', { name: 'Salir de la sala' })[0];
+  // Editar es un botón sin borde (ghost); salir lleva borde y el ícono de la puerta.
+  expect(editar.className).not.toContain('ring-primary-300');
+  expect(salir.className).toContain('ring-primary-300');
+  expect(salir.querySelector('svg')).toBeTruthy();
+});

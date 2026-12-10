@@ -90,15 +90,15 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
       {/* «Editar nombre» solo lo ve el anfitrión (a los invitados la API además les responde 403).
           Eliminar la sala no está aquí: no se puede borrar una reunión mientras ocurre; se hace desde Mis salas. */}
       {esAnfitrion && (
-        <ButtonLink variant="secondary" to={rutaEditarSala(id, 'sala')} aria-label={`Editar nombre de ${titulo}`}>
+        <ButtonLink variant="ghost" to={rutaEditarSala(id, 'sala')} aria-label={`Editar nombre de ${titulo}`}>
           Editar nombre
         </ButtonLink>
       )}
       {/* En celular «Salir de la sala» va en la barra fija de arriba (#35).
           Al salir se cierran las conexiones y se apagan la cámara y el micrófono (US-12). */}
       <span className="hidden lg:contents">
-        <ButtonLink variant="secondary" to={RUTAS.panel} state={{ salioDeSala: titulo }}>
-          <Icon name="arrowLeft" />
+        <ButtonLink variant="secondary" className="lg:ml-2" to={RUTAS.panel} state={{ salioDeSala: titulo }}>
+          <Icon name="door" />
           Salir de la sala
         </ButtonLink>
       </span>
@@ -285,7 +285,7 @@ function DatosSala({ sala, notificarCopia }: { sala: SalaEnVivo; notificarCopia:
       <div role="alert" aria-atomic="true" className="mt-4 empty:mt-0">
         {errorCopia && (
           <Alert tone="danger" title="No pudimos copiar el ID">
-            Vuelve a pulsar «Copiar ID» o selecciona el código y cópialo manualmente.
+            Vuelve a pulsar «Copiar ID» o selecciona el ID y cópialo manualmente.
           </Alert>
         )}
       </div>

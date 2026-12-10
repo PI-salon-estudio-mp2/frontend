@@ -161,11 +161,11 @@ it('copia el ID de la sala y confirma el resultado en una región de estado', as
   const alerta = within(within(tarjeta).getByRole('alert'));
   fireEvent.click(boton);
   const confirmacion = within((await screen.findByText('ID copiado')).closest<HTMLElement>('[role="status"]')!);
-  expect(confirmacion.getByText(`Copiaste el código ${sala.id}. Compártelo con tu grupo para invitarlos.`)).toBeTruthy();
+  expect(confirmacion.getByText(`Copiaste el ID ${sala.id}. Compártelo con tu grupo para invitarlos.`)).toBeTruthy();
   expect(escribir).toHaveBeenCalledWith(sala.id);
   fireEvent.click(boton);
   await alerta.findByText('No pudimos copiar el ID');
-  expect(alerta.getByText('Vuelve a pulsar «Copiar ID» o selecciona el código y cópialo manualmente.')).toBeTruthy();
+  expect(alerta.getByText('Vuelve a pulsar «Copiar ID» o selecciona el ID y cópialo manualmente.')).toBeTruthy();
   expect(screen.queryByText('ID copiado')).toBeNull();
 });
 
@@ -180,11 +180,11 @@ it('dentro de la sala, «Copiar ID» confirma con el mismo aviso que en Mis sala
   const boton = await screen.findByRole('button', { name: 'Copiar ID de Álgebra' });
   fireEvent.click(boton);
   const confirmacion = within((await screen.findByText('ID copiado')).closest<HTMLElement>('[role="status"]')!);
-  expect(confirmacion.getByText(`Copiaste el código ${sala.id}. Compártelo con tu grupo para invitarlos.`)).toBeTruthy();
+  expect(confirmacion.getByText(`Copiaste el ID ${sala.id}. Compártelo con tu grupo para invitarlos.`)).toBeTruthy();
   expect(escribir).toHaveBeenCalledWith(sala.id);
   fireEvent.click(boton);
   await screen.findByText('No pudimos copiar el ID');
-  expect(screen.getByText('Vuelve a pulsar «Copiar ID» o selecciona el código y cópialo manualmente.')).toBeTruthy();
+  expect(screen.getByText('Vuelve a pulsar «Copiar ID» o selecciona el ID y cópialo manualmente.')).toBeTruthy();
   expect(screen.queryByText('ID copiado')).toBeNull();
 });
 
