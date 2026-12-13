@@ -316,9 +316,21 @@ describe('quien presenta no ve su pantalla repetida (#60)', () => {
     const presentador = { peerId: 'B', uid: 'uid-B', username: 'luis', avatar: 'azul', camara: true, microfono: true, estado: 'conectado' as const, stream: null, presentando: true };
     const { unmount } = render(<SalaVideo llamada={llamadaDePrueba({ participantes: [presentador], presentador })} yo={yo} sala={sala} controlesFuera />);
     const pantalla = screen.getByRole('group', { name: 'Video de @luis, presentando su pantalla' });
-    expect(pantalla.className).toContain('lg:aspect-[37/20] lg:max-w-[1110px]');
+    expect(pantalla.className).toContain('lg:max-w-[1110px]');
+    expect(pantalla.firstElementChild?.className).toContain('lg:aspect-[37/20]');
     unmount();
     render(<SalaVideo llamada={llamadaDePrueba({ presentando: true })} yo={yo} sala={sala} controlesFuera />);
-    expect(screen.getByText('Estás presentando tu pantalla').parentElement?.className).toContain('lg:aspect-[37/20] lg:max-w-[1110px]');
+    expect(screen.getByText('Estás presentando tu pantalla').parentElement?.className).toContain('lg:max-w-[1110px] lg:aspect-[37/20]');
+  });
+
+  it('mientras alguien presenta, el nombre va debajo del video y no encima', () => {
+    const presentador = { peerId: 'B', uid: 'uid-B', username: 'luis', avatar: 'azul', camara: true, microfono: true, estado: 'conectado' as const, stream: null, presentando: true };
+    render(<SalaVideo llamada={llamadaDePrueba({ participantes: [presentador], presentador })} yo={yo} sala={sala} controlesFuera />);
+    for (const recuadro of screen.getAllByRole('group')) {
+      const [video, nombre] = recuadro.children;
+      expect(video.querySelector('video')).toBeTruthy();
+      expect(video.textContent).not.toContain('@');
+      expect(nombre.textContent).toContain('@');
+    }
   });
 });

@@ -31,7 +31,8 @@ const ANCHO_PRESENTACION = 'w-[calc(50%-0.5rem)] sm:w-[calc(33.333%-0.667rem)] l
  * US-14 · Recuadro principal mientras alguien presenta. En computador mide hasta 1110×600 (37:20) para leer lo
  * compartido sin hacer zoom; si la ventana es más angosta se reduce en proporción. El video no se deforma.
  */
-const RECUADRO_PRINCIPAL = 'w-full lg:mx-auto lg:aspect-[37/20] lg:max-w-[1110px]';
+const ANCHO_PRINCIPAL = 'w-full lg:mx-auto lg:max-w-[1110px]';
+const PROPORCION_PRINCIPAL = 'lg:aspect-[37/20]';
 
 /**
  * #60 · Quien presenta no ve su propia pantalla en grande: si comparte toda la pantalla, se vería la pantalla
@@ -40,7 +41,7 @@ const RECUADRO_PRINCIPAL = 'w-full lg:mx-auto lg:aspect-[37/20] lg:max-w-[1110px
  */
 function PanelPresentando({ onDejar }: { onDejar: () => void | Promise<void> }) {
   return (
-    <div className={`flex min-h-56 flex-col items-center justify-center gap-3 rounded-card border border-primary-200 bg-primary-50 p-6 text-center ${RECUADRO_PRINCIPAL}`}>
+    <div className={`flex min-h-56 flex-col items-center justify-center gap-3 rounded-card border border-primary-200 bg-primary-50 p-6 text-center ${ANCHO_PRINCIPAL} ${PROPORCION_PRINCIPAL}`}>
       <Icon name="screen" className="size-10 text-primary-700" />
       <p className="text-lg font-bold text-ink">Estás presentando tu pantalla</p>
       <p className="max-w-md text-muted">Los demás ven tu pantalla en lugar de tu cámara. Tu micrófono sigue como lo dejaste.</p>
@@ -63,7 +64,7 @@ export function CuadriculaVideo({ llamada, yo, sala, miAvatar, notificarCopia }:
   const { medios, participantes, reintentarPeer, hablando, presentando, presentador } = llamada;
   const total = participantes.length + 1;
 
-  const recuadroPropio = (className: string) => (
+  const recuadroPropio = (className: string, nombreDebajo = false) => (
     <RecuadroVideo
       esPropio
       username={yo.username}
@@ -74,10 +75,11 @@ export function CuadriculaVideo({ llamada, yo, sala, miAvatar, notificarCopia }:
       presentando={!!presentando}
       sinVideo={miAvatar}
       textoSinVideo={medios.stream ? 'Cámara apagada' : llamada.dentro ? 'Solo con el chat' : 'Encendiendo tu cámara…'}
+      nombreDebajo={nombreDebajo}
       className={className}
     />
   );
-  const recuadroDe = (p: ParticipanteVideo, className: string) => (
+  const recuadroDe = (p: ParticipanteVideo, className: string, nombreDebajo = false, claseVideo = '') => (
     <RecuadroVideo
       key={p.peerId}
       username={p.username}
@@ -90,22 +92,24 @@ export function CuadriculaVideo({ llamada, yo, sala, miAvatar, notificarCopia }:
       sinVideo={<Avatar id={p.avatar} iniciales={iniciales(p.username)} className={AVATAR_RECUADRO} />}
       textoSinVideo="Cámara apagada"
       onReintentar={() => reintentarPeer(p.peerId)}
+      nombreDebajo={nombreDebajo}
+      claseVideo={claseVideo}
       className={className}
     />
   );
 
   // Alguien presenta: su pantalla va arriba, grande, y los demás debajo, pequeños. Si soy yo, en vez de mi propia
   // pantalla repetida veo el aviso «Estás presentando tu pantalla» (#60).
-  const principal = presentando ? <PanelPresentando onDejar={llamada.dejarDeCompartir} /> : presentador ? recuadroDe(presentador, RECUADRO_PRINCIPAL) : null;
+  const principal = presentando ? <PanelPresentando onDejar={llamada.dejarDeCompartir} /> : presentador ? recuadroDe(presentador, ANCHO_PRINCIPAL, true, PROPORCION_PRINCIPAL) : null;
   if (principal) {
     const otros = participantes.filter((p) => presentando || p.peerId !== presentador?.peerId);
     return (
       <div className="mt-4 space-y-4">
         {principal}
         {(!presentando || otros.length > 0) && (
-          <div className="flex flex-wrap items-center justify-center gap-4">
-            {!presentando && recuadroPropio(ANCHO_PRESENTACION)}
-            {otros.map((p) => recuadroDe(p, ANCHO_PRESENTACION))}
+          <div className="flex flex-wrap items-stretch justify-center gap-4">
+            {!presentando && recuadroPropio(ANCHO_PRESENTACION, true)}
+            {otros.map((p) => recuadroDe(p, ANCHO_PRESENTACION, true))}
           </div>
         )}
       </div>
