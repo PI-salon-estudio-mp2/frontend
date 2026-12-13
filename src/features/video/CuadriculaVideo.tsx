@@ -31,20 +31,25 @@ export const AVATAR_RECUADRO = 'size-[clamp(1.75rem,45cqh,10rem)] overflow-hidde
  */
 function PanelPresentando({ onDejar }: { onDejar: () => void | Promise<void> }) {
   return (
-    <div className="flex min-h-56 w-full flex-col items-center justify-center gap-3 overflow-auto rounded-2xl border border-primary-200 bg-primary-50 p-4 text-center lg:aspect-video lg:min-h-0">
-      <Icon name="screen" className="size-10 text-primary-700" />
-      <p className="text-lg font-bold text-ink">Estás presentando tu pantalla</p>
-      <p className="max-w-md text-muted">Los demás ven tu pantalla en lugar de tu cámara. Tu micrófono sigue como lo dejaste.</p>
-      <Button variant="secondary" onClick={() => void onDejar()}>
-        <Icon name="screenOff" />
-        Dejar de compartir
-      </Button>
+    // @container: en un recuadro pequeño queda el título y un botón corto; la explicación solo si hay espacio.
+    <div className="@container flex min-h-40 w-full overflow-hidden rounded-2xl border border-primary-200 bg-primary-50 lg:aspect-video lg:min-h-0">
+      <div className="flex size-full flex-col items-center justify-center gap-1 p-2 text-center @[24rem]:gap-3 @[24rem]:p-4">
+        <Icon name="screen" className="hidden size-10 shrink-0 text-primary-700 @[18rem]:block" />
+        <p className="text-xs leading-tight font-bold text-ink @[18rem]:text-lg">Estás presentando tu pantalla</p>
+        <p className="hidden max-w-md text-muted @[30rem]:block">Los demás ven tu pantalla en lugar de tu cámara. Tu micrófono sigue como lo dejaste.</p>
+        <Button variant="secondary" size="sm" className="max-w-full @max-[18rem]:min-h-8 @max-[18rem]:px-2 @max-[18rem]:text-xs" onClick={() => void onDejar()}>
+          <Icon name="screenOff" className="size-4 shrink-0" />
+          Dejar de compartir
+        </Button>
+      </div>
     </div>
   );
 }
 
 /** Ancho de la columna de mosaicos pequeños en «Barra lateral». */
 const COLUMNA = '14rem';
+/** En «Automático» con presentación, cuántas personas caben en la columna de al lado. */
+const MAX_AL_LADO = 4;
 /** Separación entre recuadros (gap-3) y alto de la franja del nombre mientras alguien presenta. */
 const SEPARACION = '0.75rem';
 const FRANJA_NOMBRE = '2.25rem';
@@ -78,8 +83,20 @@ export function CuadriculaVideo({ llamada, yo, sala, miAvatar, notificarCopia }:
 
   // Mientras presento no veo mi propio recuadro: en su lugar va el aviso (#60).
   const visibles = [presentando ? 'presentando' : 'yo', ...participantes.map((p) => p.peerId)];
-  const grande = [fijado, presentando ? 'presentando' : presentador?.peerId, ultimo, participantes[0]?.peerId]
-    .find((id): id is string => !!id && visibles.includes(id)) ?? visibles[0];
+  const enPresentacion = presentando ? 'presentando' : presentador?.peerId;
+  // En «Automático» lo compartido es siempre lo grande; fijar solo cuenta en Destacado y Barra lateral.
+  const candidatos = diseno === 'presentacion' ? [enPresentacion] : [fijado, enPresentacion, ultimo, participantes[0]?.peerId];
+  const grande = candidatos.find((id): id is string => !!id && visibles.includes(id)) ?? visibles[0];
+
+  // «Automático» presentando: al lado van primero quienes tienen la cámara encendida; los que no caben
+  // quedan ocultos (se les sigue escuchando). Se ordena con `order`, sin mover los videos.
+  const camaras = new Map([['yo', medios.camara && !!medios.stream], ...participantes.map((p) => [p.peerId, p.camara] as const)]);
+  const alLado = visibles.filter((id) => id !== grande).sort((a, b) => Number(camaras.get(b)) - Number(camaras.get(a)));
+  const enColumna = alLado.slice(0, MAX_AL_LADO);
+  const sinEspacio = diseno === 'presentacion' ? alLado.length - enColumna.length : 0;
+  const altoColumna = `(100cqh - ${Math.max(enColumna.length - 1, 0)} * ${SEPARACION}${sinEspacio ? ' - 2rem' : ''})/${enColumna.length || 1}`;
+  const anchoAlLado = `min(${COLUMNA}, (${altoColumna} - ${FRANJA_NOMBRE}) * 16/9)`;
+  const conColumna = diseno === 'lateral' || (diseno === 'presentacion' && alLado.length > 0);
 
   const cols = columnas(total);
   const filas = Math.ceil(total / cols.computador);
@@ -89,14 +106,23 @@ export function CuadriculaVideo({ llamada, yo, sala, miAvatar, notificarCopia }:
   /** Envoltura de cada recuadro: decide dónde va y cuánto mide, sin volver a montar el video. */
   function ubicar(id: string, nombre: string, recuadro: ReactNode) {
     const esGrande = diseno !== 'mosaico' && id === grande;
-    const oculto = diseno === 'destacado' && !esGrande;
+    // Destacado: mi recuadro se queda abajo a la derecha para ver cómo me veo.
+    const miniatura = diseno === 'destacado' && id === 'yo' && !esGrande;
+    const oculto = (diseno === 'destacado' && !esGrande && !miniatura)
+      || (diseno === 'presentacion' && !esGrande && !enColumna.includes(id));
     const caja = oculto ? 'hidden'
       : diseno === 'mosaico' ? (cols.celular === 1 ? 'w-full lg:w-[var(--ancho)]' : 'w-[calc(50%-0.375rem)] lg:w-[var(--ancho)]')
-        : diseno === 'destacado' ? 'w-full lg:w-[var(--ancho)]'
-          : esGrande ? 'flex w-full justify-center lg:absolute lg:inset-y-0 lg:left-0 lg:w-auto lg:right-[calc(14rem+0.75rem)] lg:items-center'
-            : 'w-full shrink-0 lg:w-[14rem]';
+        : miniatura ? 'w-1/2 self-end lg:absolute lg:right-0 lg:bottom-0 lg:z-10 lg:w-[clamp(10rem,22%,15rem)] lg:rounded-2xl lg:shadow-lg lg:ring-2 lg:ring-white'
+          : esGrande ? `flex w-full justify-center ${conColumna ? 'lg:absolute lg:inset-y-0 lg:left-0 lg:w-auto lg:right-[calc(14rem+0.75rem)] lg:items-center' : ''}`
+            : diseno === 'presentacion' ? 'flex w-full shrink-0 justify-center lg:w-[14rem]'
+              : 'w-full shrink-0 lg:w-[14rem]';
+    const ancho = diseno === 'mosaico' ? anchoMosaico
+      : esGrande ? (conColumna
+        ? `min(100cqw - ${COLUMNA} - ${SEPARACION}, (100cqh${hayPresentacion ? ` - ${FRANJA_NOMBRE}` : ''}) * 16/9)`
+        : anchoQueCabe(1, 1, hayPresentacion))
+        : diseno === 'presentacion' ? anchoAlLado : undefined;
     const estaFijado = fijado === id;
-    const boton = esComputador && !conSoloTu && id !== 'presentando' && (
+    const boton = esComputador && !conSoloTu && id !== 'presentando' && diseno !== 'presentacion' && (
       <button
         type="button"
         onClick={() => setFijado(estaFijado ? null : id)}
@@ -107,13 +133,11 @@ export function CuadriculaVideo({ llamada, yo, sala, miAvatar, notificarCopia }:
         {estaFijado ? 'Dejar de fijar' : 'Fijar'}
       </button>
     );
-    const conAncho = diseno === 'lateral' && esGrande;
+    const estilo: Record<string, string> = {};
+    if (ancho) estilo['--ancho'] = ancho;
     return (
-      <div key={id} className={caja} style={diseno === 'mosaico' ? variables({ '--ancho': anchoMosaico }) : diseno === 'destacado' ? variables({ '--ancho': anchoQueCabe(1, 1, hayPresentacion) }) : undefined}>
-        <div
-          className={`group relative ${conAncho ? 'w-full lg:w-[var(--ancho)]' : 'w-full'}`}
-          style={conAncho ? variables({ '--ancho': `min(100cqw - ${COLUMNA} - ${SEPARACION}, (100cqh${hayPresentacion ? ` - ${FRANJA_NOMBRE}` : ''}) * 16/9)` }) : undefined}
-        >
+      <div key={id} className={caja} style={diseno === 'mosaico' ? variables(estilo) : diseno === 'presentacion' && !esGrande ? { order: alLado.indexOf(id) } : undefined}>
+        <div className={`group relative ${ancho && diseno !== 'mosaico' ? 'w-full lg:w-[var(--ancho)]' : 'w-full'}`} style={diseno === 'mosaico' ? undefined : variables(estilo)}>
           {recuadro}
           {!oculto && boton}
         </div>
@@ -121,9 +145,9 @@ export function CuadriculaVideo({ llamada, yo, sala, miAvatar, notificarCopia }:
     );
   }
 
-  const contenedor = diseno === 'lateral'
+  const contenedor = conColumna
     ? 'flex flex-col gap-3 lg:relative lg:h-full lg:items-end lg:[justify-content:safe_center] lg:overflow-y-auto'
-    : 'flex flex-wrap items-center justify-center gap-3 lg:h-full lg:[align-content:safe_center] lg:overflow-y-auto';
+    : `flex flex-wrap items-center justify-center gap-3 lg:h-full lg:[align-content:safe_center] lg:overflow-y-auto ${diseno === 'destacado' ? 'lg:relative' : ''}`;
 
   return (
     <div className="mt-4 lg:min-h-0 lg:flex-1 lg:[container-type:size]">
@@ -161,6 +185,11 @@ export function CuadriculaVideo({ llamada, yo, sala, miAvatar, notificarCopia }:
             nombreDebajo={hayPresentacion}
           />
         )))}
+        {sinEspacio > 0 && (
+          <p className="shrink-0 text-center text-sm font-bold text-muted lg:w-[14rem]" style={{ order: MAX_AL_LADO }}>
+            +{sinEspacio} más en la llamada
+          </p>
+        )}
         {conSoloTu && <SoloTu sala={sala} notificarCopia={notificarCopia} />}
       </div>
     </div>
