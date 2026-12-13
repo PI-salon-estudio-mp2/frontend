@@ -34,6 +34,9 @@ const PATHS = {
   volume: 'M11 5L6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13',
   videoOff: 'M15 10l5-3v10l-1.5-.9M15 13.5V18H6M4 6v12M10.5 6H15v4M3 3l18 18',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  /** Recuadros de distinto tamaño: «Cambiar diseño». */
+  layout: 'M3 4h18v16H3zM14 4v16M14 12h7',
+  pin: 'M9 4h6l-1 6 4 4H6l4-4zM12 14v7',
 } as const;
 
 export type IconName = keyof typeof PATHS;

@@ -33,7 +33,8 @@ function tieneVideoActivo(stream: MediaStream | null) {
 
 /**
  * US-12 · Recuadro de un participante: su video (y su audio, si no es el propio) o, sin cámara,
- * su avatar. El video nunca se deforma: se muestra completo (object-contain) sobre fondo oscuro.
+ * su avatar. El video nunca se deforma: la cámara llena el recuadro (object-cover, sin bordes negros) y una
+ * pantalla compartida se muestra completa (object-contain), para no recortar lo que se está explicando.
  */
 export function RecuadroVideo({
   username,
@@ -109,7 +110,7 @@ export function RecuadroVideo({
           playsInline
           muted={esPropio}
           aria-hidden="true"
-          className={`absolute inset-0 size-full bg-[#2c3360] object-contain ${esPropio && !presentando ? '-scale-x-100' : ''} ${mostrarVideo ? '' : 'invisible'}`}
+          className={`absolute inset-0 size-full bg-[#2c3360] ${presentando ? 'object-contain' : 'object-cover'} ${esPropio && !presentando ? '-scale-x-100' : ''} ${mostrarVideo ? '' : 'invisible'}`}
         />
 
         {sonidoBloqueado && (

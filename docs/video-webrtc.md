@@ -163,7 +163,7 @@ avisa el **servidor** con el evento `screen:state` (contrato del BE Lead publica
 | Caso | Qué pasa | Qué ve el estudiante |
 |---|---|---|
 | «Compartir pantalla» | El navegador abre su selector. Al elegir, la pista de la pantalla reemplaza al video propio en todas las conexiones. Si la cámara estaba encendida se detiene de verdad (se apaga la luz) | El recuadro principal pasa a ser el aviso «Estás presentando tu pantalla» con el botón «Dejar de compartir» (no ve su propia pantalla repetida: efecto espejo, #60); el botón de la barra pasa a «Dejar de compartir» |
-| Los demás | Reciben `screen:state` y la pantalla ocupa el recuadro principal; los demás van en una fila pequeña. En computador la sala se ensancha y ese recuadro mide hasta 1110×600 (también el aviso de quien presenta), con el chat al lado; en ventanas más angostas se reduce en proporción | «@nombre está presentando su pantalla» (aviso y lector de pantalla) |
+| Los demás | Reciben `screen:state` y la pantalla ocupa el recuadro principal; en «Automático» la sala pasa a «Destacado» (solo la pantalla, lo más grande que quepa; los demás se siguen escuchando) y vuelve a «Mosaico» cuando deja de presentar | «@nombre está presentando su pantalla» (aviso y lector de pantalla) |
 | Dos pulsan «Compartir pantalla» a la vez | El servidor da el turno a una; la otra recibe `SCREEN_BUSY`, se detiene su captura y no cambia nada | «@nombre está presentando. Cuando termine, podrás compartir tu pantalla.» |
 | Quien presenta cierra la pestaña o pierde la red | El servidor avisa `screen:state` false y `rtc:peer-left` | Vuelve la cuadrícula; «@nombre dejó de presentar» |
 | Detenerla desde la aplicación | Se envía un video negro y, si la cámara estaba encendida, se vuelve a encender (sin aviso de permiso). Si estaba apagada, sigue apagada | Vuelve la cuadrícula; «@nombre dejó de presentar» |
@@ -183,3 +183,16 @@ avisa el **servidor** con el evento `screen:state` (contrato del BE Lead publica
 - En macOS el sistema pide un permiso aparte para grabar la pantalla; si no está dado, el navegador lo
   reporta como si se hubiera cerrado el selector (no hay aviso).
 - Quien entra solo con el chat no puede presentar hasta que active su cámara y micrófono.
+
+## Diseños de la sala («Cambiar diseño»)
+
+| Diseño | Qué se ve |
+| --- | --- |
+| Automático (predeterminado) | Mosaico; Destacado mientras alguien presenta |
+| Mosaico | Todos del mismo tamaño (16:9), lo más grandes que quepan |
+| Destacado (computador) | Solo la persona fijada, quien presenta o quien habla (en ese orden) |
+| Barra lateral (computador) | Esa persona grande y los demás en una columna |
+
+El diseño se guarda en `localStorage` (`diseno-sala`). Cambiarlo solo cambia clases: cada persona conserva su
+`<video>`, así no se corta el audio ni la imagen. La cámara llena el recuadro (`object-cover`); la pantalla
+compartida se muestra completa (`object-contain`) para no recortarla.

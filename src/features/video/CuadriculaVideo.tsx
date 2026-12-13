@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
+import { useEsComputador } from '../../hooks/useEsComputador';
 import { Avatar } from '../auth/Avatar';
-import { anchoRecuadro } from './cuadricula';
-import type { ParticipanteVideo } from './gestorLlamada';
+import { columnas } from './cuadricula';
+import { disenoAplicado, useDiseno } from './diseno';
 import { RecuadroVideo } from './RecuadroVideo';
 import type { Llamada } from './SalaVideo';
 
@@ -18,21 +19,10 @@ interface CuadriculaVideoProps {
 
 const iniciales = (username: string) => username.slice(0, 2).toUpperCase() || '?';
 /**
- * Avatar dentro de un recuadro de la llamada. Celular y recuadros pequeños: mediano (40 px); en un
- * recuadro muy bajo se achica a lo que deje el nombre (max-h-full con aspect-square). Recuadros
- * grandes de computador (≥ 19 rem de ancho): grande, como antes.
+ * Avatar dentro de un recuadro de la llamada, proporcional a su tamaño (`cqh`: alto libre del recuadro,
+ * descontado el nombre), entre 28 px y 10 rem.
  */
-export const AVATAR_RECUADRO = 'h-10 max-h-full w-auto aspect-square overflow-hidden text-sm lg:@[19rem]:h-20 lg:@[19rem]:text-2xl';
-
-/** US-14 · Mientras alguien presenta, los demás recuadros son pequeños y van en una fila debajo de la pantalla. */
-const ANCHO_PRESENTACION = 'w-[calc(50%-0.5rem)] sm:w-[calc(33.333%-0.667rem)] lg:w-[calc(25%-0.75rem)]';
-
-/**
- * US-14 · Recuadro principal mientras alguien presenta. En computador mide hasta 1110×600 (37:20) para leer lo
- * compartido sin hacer zoom; si la ventana es más angosta se reduce en proporción. El video no se deforma.
- */
-const ANCHO_PRINCIPAL = 'w-full lg:mx-auto lg:max-w-[1110px]';
-const PROPORCION_PRINCIPAL = 'lg:aspect-[37/20]';
+export const AVATAR_RECUADRO = 'size-[clamp(1.75rem,45cqh,10rem)] overflow-hidden text-[length:clamp(0.75rem,16cqh,3rem)]';
 
 /**
  * #60 · Quien presenta no ve su propia pantalla en grande: si comparte toda la pantalla, se vería la pantalla
@@ -41,7 +31,7 @@ const PROPORCION_PRINCIPAL = 'lg:aspect-[37/20]';
  */
 function PanelPresentando({ onDejar }: { onDejar: () => void | Promise<void> }) {
   return (
-    <div className={`flex min-h-56 flex-col items-center justify-center gap-3 rounded-card border border-primary-200 bg-primary-50 p-6 text-center ${ANCHO_PRINCIPAL} ${PROPORCION_PRINCIPAL}`}>
+    <div className="flex min-h-56 w-full flex-col items-center justify-center gap-3 overflow-auto rounded-2xl border border-primary-200 bg-primary-50 p-4 text-center lg:aspect-video lg:min-h-0">
       <Icon name="screen" className="size-10 text-primary-700" />
       <p className="text-lg font-bold text-ink">Estás presentando tu pantalla</p>
       <p className="max-w-md text-muted">Los demás ven tu pantalla en lugar de tu cámara. Tu micrófono sigue como lo dejaste.</p>
@@ -53,75 +43,126 @@ function PanelPresentando({ onDejar }: { onDejar: () => void | Promise<void> }) 
   );
 }
 
+/** Ancho de la columna de mosaicos pequeños en «Barra lateral». */
+const COLUMNA = '14rem';
+/** Separación entre recuadros (gap-3) y alto de la franja del nombre mientras alguien presenta. */
+const SEPARACION = '0.75rem';
+const FRANJA_NOMBRE = '2.25rem';
+
+/** Ancho 16:9 más grande que cabe en el área (`cqw`/`cqh`) con esas columnas y filas. */
+function anchoQueCabe(cols: number, filas: number, franja: boolean) {
+  const alto = `(100cqh - ${filas - 1} * ${SEPARACION})/${filas}${franja ? ` - ${FRANJA_NOMBRE}` : ''}`;
+  return `min((100cqw - ${cols - 1} * ${SEPARACION})/${cols}, (${alto}) * 16/9)`;
+}
+
+const variables = (v: Record<string, string>) => v as CSSProperties;
+
 /**
- * US-09 · Cuadrícula de la llamada: se reorganiza según cuántas personas hay (cuadricula.ts), sin
- * deformar el video, en computador y celular. Cada recuadro muestra el nombre, si la cámara o el
- * micrófono están apagados y, sin cámara, el avatar. Con una sola persona invita a compartir el ID.
- * US-14 · Si alguien comparte su pantalla, esa pantalla es el recuadro principal (ancho completo) y los
- * demás pasan a una fila de recuadros pequeños.
+ * US-09 · Cuadrícula de la llamada según el diseño elegido (diseno.ts). En computador ocupa todo el alto
+ * disponible y los recuadros (16:9) son lo más grandes que quepan. Cambiar de diseño solo cambia clases:
+ * cada persona conserva su <video>, así no se corta el audio ni la imagen; quien no se ve queda oculto.
+ * Con una sola persona invita a compartir el ID.
  */
 export function CuadriculaVideo({ llamada, yo, sala, miAvatar, notificarCopia }: CuadriculaVideoProps) {
   const { medios, participantes, reintentarPeer, hablando, presentando, presentador } = llamada;
   const total = participantes.length + 1;
+  const esComputador = useEsComputador();
+  const hayPresentacion = !!(presentando || presentador);
+  const diseno = disenoAplicado(useDiseno(), esComputador, hayPresentacion, total);
+  const [fijado, setFijado] = useState<string | null>(null);
 
-  const recuadroPropio = (className: string, nombreDebajo = false) => (
-    <RecuadroVideo
-      esPropio
-      username={yo.username}
-      stream={medios.stream}
-      camara={medios.camara || !!presentando}
-      microfono={medios.microfono}
-      hablando={hablando.has('yo')}
-      presentando={!!presentando}
-      sinVideo={miAvatar}
-      textoSinVideo={medios.stream ? 'Cámara apagada' : llamada.dentro ? 'Solo con el chat' : 'Encendiendo tu cámara…'}
-      nombreDebajo={nombreDebajo}
-      className={className}
-    />
-  );
-  const recuadroDe = (p: ParticipanteVideo, className: string, nombreDebajo = false, claseVideo = '') => (
-    <RecuadroVideo
-      key={p.peerId}
-      username={p.username}
-      stream={p.stream}
-      camara={p.camara}
-      microfono={p.microfono}
-      hablando={hablando.has(p.peerId)}
-      presentando={p.presentando}
-      estado={p.estado}
-      sinVideo={<Avatar id={p.avatar} iniciales={iniciales(p.username)} className={AVATAR_RECUADRO} />}
-      textoSinVideo="Cámara apagada"
-      onReintentar={() => reintentarPeer(p.peerId)}
-      nombreDebajo={nombreDebajo}
-      claseVideo={claseVideo}
-      className={className}
-    />
-  );
+  // La persona grande sigue a quien habla y se queda con la última cuando hay silencio.
+  const [ultimo, setUltimo] = useState<string | null>(null);
+  const hablaAhora = participantes.find((p) => hablando.has(p.peerId))?.peerId ?? (hablando.has('yo') ? 'yo' : undefined);
+  if (hablaAhora && hablaAhora !== ultimo && !(ultimo && hablando.has(ultimo))) setUltimo(hablaAhora);
 
-  // Alguien presenta: su pantalla va arriba, grande, y los demás debajo, pequeños. Si soy yo, en vez de mi propia
-  // pantalla repetida veo el aviso «Estás presentando tu pantalla» (#60).
-  const principal = presentando ? <PanelPresentando onDejar={llamada.dejarDeCompartir} /> : presentador ? recuadroDe(presentador, ANCHO_PRINCIPAL, true, PROPORCION_PRINCIPAL) : null;
-  if (principal) {
-    const otros = participantes.filter((p) => presentando || p.peerId !== presentador?.peerId);
+  // Mientras presento no veo mi propio recuadro: en su lugar va el aviso (#60).
+  const visibles = [presentando ? 'presentando' : 'yo', ...participantes.map((p) => p.peerId)];
+  const grande = [fijado, presentando ? 'presentando' : presentador?.peerId, ultimo, participantes[0]?.peerId]
+    .find((id): id is string => !!id && visibles.includes(id)) ?? visibles[0];
+
+  const cols = columnas(total);
+  const filas = Math.ceil(total / cols.computador);
+  const conSoloTu = total === 1 && !hayPresentacion;
+  const anchoMosaico = conSoloTu ? 'min(58cqw, 100cqh * 16/9)' : anchoQueCabe(cols.computador, filas, hayPresentacion);
+
+  /** Envoltura de cada recuadro: decide dónde va y cuánto mide, sin volver a montar el video. */
+  function ubicar(id: string, nombre: string, recuadro: ReactNode) {
+    const esGrande = diseno !== 'mosaico' && id === grande;
+    const oculto = diseno === 'destacado' && !esGrande;
+    const caja = oculto ? 'hidden'
+      : diseno === 'mosaico' ? (cols.celular === 1 ? 'w-full lg:w-[var(--ancho)]' : 'w-[calc(50%-0.375rem)] lg:w-[var(--ancho)]')
+        : diseno === 'destacado' ? 'w-full lg:w-[var(--ancho)]'
+          : esGrande ? 'flex w-full justify-center lg:absolute lg:inset-y-0 lg:left-0 lg:w-auto lg:right-[calc(14rem+0.75rem)] lg:items-center'
+            : 'w-full shrink-0 lg:w-[14rem]';
+    const estaFijado = fijado === id;
+    const boton = esComputador && !conSoloTu && id !== 'presentando' && (
+      <button
+        type="button"
+        onClick={() => setFijado(estaFijado ? null : id)}
+        aria-label={estaFijado ? `Dejar de fijar a ${nombre}` : `Fijar a ${nombre}`}
+        className={`absolute top-2 left-2 z-20 inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-white px-2.5 text-xs font-bold text-ink shadow group-hover:opacity-100 focus-visible:opacity-100 ${estaFijado ? '' : 'opacity-0'}`}
+      >
+        <Icon name="pin" className="size-4" />
+        {estaFijado ? 'Dejar de fijar' : 'Fijar'}
+      </button>
+    );
+    const conAncho = diseno === 'lateral' && esGrande;
     return (
-      <div className="mt-4 space-y-4">
-        {principal}
-        {(!presentando || otros.length > 0) && (
-          <div className="flex flex-wrap items-stretch justify-center gap-4">
-            {!presentando && recuadroPropio(ANCHO_PRESENTACION, true)}
-            {otros.map((p) => recuadroDe(p, ANCHO_PRESENTACION, true))}
-          </div>
-        )}
+      <div key={id} className={caja} style={diseno === 'mosaico' ? variables({ '--ancho': anchoMosaico }) : diseno === 'destacado' ? variables({ '--ancho': anchoQueCabe(1, 1, hayPresentacion) }) : undefined}>
+        <div
+          className={`group relative ${conAncho ? 'w-full lg:w-[var(--ancho)]' : 'w-full'}`}
+          style={conAncho ? variables({ '--ancho': `min(100cqw - ${COLUMNA} - ${SEPARACION}, (100cqh${hayPresentacion ? ` - ${FRANJA_NOMBRE}` : ''}) * 16/9)` }) : undefined}
+        >
+          {recuadro}
+          {!oculto && boton}
+        </div>
       </div>
     );
   }
 
-  const ancho = anchoRecuadro(total);
+  const contenedor = diseno === 'lateral'
+    ? 'flex flex-col gap-3 lg:relative lg:h-full lg:items-end lg:[justify-content:safe_center] lg:overflow-y-auto'
+    : 'flex flex-wrap items-center justify-center gap-3 lg:h-full lg:[align-content:safe_center] lg:overflow-y-auto';
+
   return (
-    <div className="mt-4 flex flex-wrap items-center justify-center gap-4">
-      {recuadroPropio(ancho)}
-      {participantes.map((p) => recuadroDe(p, ancho))}
-      {total === 1 && <SoloTu sala={sala} notificarCopia={notificarCopia} />}
+    <div className="mt-4 lg:min-h-0 lg:flex-1 lg:[container-type:size]">
+      <div
+        data-diseno={diseno}
+        className={`${contenedor} ${diseno === 'mosaico' && !conSoloTu ? 'lg:mx-auto lg:max-w-[var(--fila)]' : ''}`}
+        style={variables({ '--fila': `calc(${cols.computador} * ${anchoMosaico} + ${cols.computador - 1} * ${SEPARACION} + 1px)` })}
+      >
+        {presentando && ubicar('presentando', 'tu presentación', <PanelPresentando onDejar={llamada.dejarDeCompartir} />)}
+        {!presentando && ubicar('yo', 'ti', (
+          <RecuadroVideo
+            esPropio
+            username={yo.username}
+            stream={medios.stream}
+            camara={medios.camara}
+            microfono={medios.microfono}
+            hablando={hablando.has('yo')}
+            sinVideo={miAvatar}
+            textoSinVideo={medios.stream ? 'Cámara apagada' : llamada.dentro ? 'Solo con el chat' : 'Encendiendo tu cámara…'}
+            nombreDebajo={hayPresentacion}
+          />
+        ))}
+        {participantes.map((p) => ubicar(p.peerId, `@${p.username || 'participante'}`, (
+          <RecuadroVideo
+            username={p.username}
+            stream={p.stream}
+            camara={p.camara}
+            microfono={p.microfono}
+            hablando={hablando.has(p.peerId)}
+            presentando={p.presentando}
+            estado={p.estado}
+            sinVideo={<Avatar id={p.avatar} iniciales={iniciales(p.username)} className={AVATAR_RECUADRO} />}
+            textoSinVideo="Cámara apagada"
+            onReintentar={() => reintentarPeer(p.peerId)}
+            nombreDebajo={hayPresentacion}
+          />
+        )))}
+        {conSoloTu && <SoloTu sala={sala} notificarCopia={notificarCopia} />}
+      </div>
     </div>
   );
 }

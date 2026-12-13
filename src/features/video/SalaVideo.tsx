@@ -8,6 +8,7 @@ import { Avatar } from '../auth/Avatar';
 import { AvisoExitoSala } from '../salas/AvisoExitoSala';
 import { mensajeDeError } from '../tiempo-real/contrato';
 import { AVATAR_RECUADRO, CuadriculaVideo } from './CuadriculaVideo';
+import { MenuDiseno } from './MenuDiseno';
 import { TEXTOS_PANTALLA, TEXTOS_SIN_MEDIOS } from './medios';
 import { useAvisosLlamada } from './useAvisosLlamada';
 import type { useLlamada } from './useLlamada';
@@ -176,7 +177,7 @@ function EnLlamada({ llamada, yo, sala, notificarCopia, controlesFuera, miAvatar
   const [avisoSinSoporteCerrado, setAvisoSinSoporteCerrado] = useState(false);
 
   return (
-    <section aria-labelledby={idTitulo} className="mb-6 rounded-card border border-line bg-surface p-5 shadow-[0_1px_2px_rgba(27,31,59,0.06),0_8px_24px_-12px_rgba(27,31,59,0.12)]">
+    <section aria-labelledby={idTitulo} className="mb-6 flex flex-col lg:h-[calc(100dvh-11rem)] lg:min-h-[28rem] rounded-card border border-line bg-surface p-5 shadow-[0_1px_2px_rgba(27,31,59,0.06),0_8px_24px_-12px_rgba(27,31,59,0.12)]">
       <h2 id={idTitulo} ref={titulo} tabIndex={-1} className="text-lg font-bold text-ink outline-none">
         Video <span className="font-normal text-muted">· {total} en la sala</span>
       </h2>
@@ -207,14 +208,13 @@ function EnLlamada({ llamada, yo, sala, notificarCopia, controlesFuera, miAvatar
         <p className="mt-4 flex items-center gap-3 text-muted"><Spinner className="size-5" />Entrando al video…</p>
       )}
 
-      {/* US-14 · Quién está presentando: lo dice con texto (no solo con el recuadro grande).
-          Quien presenta lo ve dentro de la cuadrícula (panel «Estás presentando tu pantalla»), no aquí (#60). */}
+      {/* US-14 · Quién está presentando, en una línea para no quitarle alto al video.
+          Quien presenta lo ve en su recuadro («Estás presentando tu pantalla»), no aquí (#60). */}
       {!llamada.presentando && llamada.presentador && (
-        <div className="mt-4">
-          <Alert title={`@${llamada.presentador.username || 'participante'} está presentando su pantalla`}>
-            Su pantalla ocupa el recuadro principal.
-          </Alert>
-        </div>
+        <p className="mt-1 flex items-center gap-2 text-sm font-bold text-primary-700">
+          <Icon name="screen" className="size-4 shrink-0" />
+          {`@${llamada.presentador.username || 'participante'} está presentando su pantalla`}
+        </p>
       )}
       {/* #61 · Sin soporte (casi todos los celulares): no hay botón de compartir; se explica aquí, una vez. */}
       {llamada.soportaCompartir === false && !!medios.stream && !avisoSinSoporteCerrado && (
@@ -232,7 +232,7 @@ function EnLlamada({ llamada, yo, sala, notificarCopia, controlesFuera, miAvatar
         <CuadriculaVideo llamada={llamada} yo={yo} sala={sala} miAvatar={miAvatar} notificarCopia={notificarCopia} />
       )}
 
-      {!controlesFuera && <ControlesLlamada llamada={llamada} className="mt-4" />}
+      {!controlesFuera && <ControlesLlamada llamada={llamada} className="mt-4 shrink-0" />}
       <AvisoExitoSala aviso={avisos.aviso} version={avisos.version} silencioso />
     </section>
   );
@@ -268,7 +268,7 @@ export function ControlesLlamada({ llamada, className = '' }: { llamada: Llamada
   ].filter(Boolean).join(' ');
 
   return (
-    <div className={`flex flex-wrap justify-center gap-3 ${className}`}>
+    <div className={`flex flex-wrap justify-center gap-2 sm:gap-3 max-sm:[&>button]:px-3 ${className}`}>
       <Button
         variant={medios.microfono ? 'secondary' : 'dark'}
         onClick={llamada.alternarMicrofono}
@@ -299,6 +299,7 @@ export function ControlesLlamada({ llamada, className = '' }: { llamada: Llamada
           <span className="sr-only sm:not-sr-only">{presentando ? 'Dejar de compartir' : 'Compartir pantalla'}</span>
         </Button>
       )}
+      <MenuDiseno />
       {explicacion && <p id={idExplicacion} className="w-full text-center text-sm text-muted">{explicacion}</p>}
       <p role="alert" className="w-full text-center text-sm font-bold text-danger-700 empty:hidden">{aviso}</p>
       {/* Va con los botones: así se anuncia aunque en celular la pestaña Video esté oculta. */}

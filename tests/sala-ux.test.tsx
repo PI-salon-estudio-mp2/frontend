@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Participantes } from '../src/features/sala/Participantes';
 import { contarNoLeidos, PestanasSala, pestanaConTecla } from '../src/features/sala/PestanasSala';
 import type { Mensaje } from '../src/features/tiempo-real/contrato';
+import { elegirDiseno } from '../src/features/video/diseno';
 import { RecuadroVideo } from '../src/features/video/RecuadroVideo';
 import { ControlesLlamada, SalaVideo, type Llamada } from '../src/features/video/SalaVideo';
 
@@ -312,25 +313,85 @@ describe('quien presenta no ve su pantalla repetida (#60)', () => {
     expect(screen.queryByText('Estás presentando tu pantalla')).toBeNull();
   });
 
-  it('en computador el recuadro principal es de 1110×600, tanto la pantalla compartida como el aviso de quien presenta', () => {
-    const presentador = { peerId: 'B', uid: 'uid-B', username: 'luis', avatar: 'azul', camara: true, microfono: true, estado: 'conectado' as const, stream: null, presentando: true };
-    const { unmount } = render(<SalaVideo llamada={llamadaDePrueba({ participantes: [presentador], presentador })} yo={yo} sala={sala} controlesFuera />);
-    const pantalla = screen.getByRole('group', { name: 'Video de @luis, presentando su pantalla' });
-    expect(pantalla.className).toContain('lg:max-w-[1110px]');
-    expect(pantalla.firstElementChild?.className).toContain('lg:aspect-[37/20]');
-    unmount();
-    render(<SalaVideo llamada={llamadaDePrueba({ presentando: true })} yo={yo} sala={sala} controlesFuera />);
-    expect(screen.getByText('Estás presentando tu pantalla').parentElement?.className).toContain('lg:max-w-[1110px] lg:aspect-[37/20]');
-  });
-
   it('mientras alguien presenta, el nombre va debajo del video y no encima', () => {
     const presentador = { peerId: 'B', uid: 'uid-B', username: 'luis', avatar: 'azul', camara: true, microfono: true, estado: 'conectado' as const, stream: null, presentando: true };
     render(<SalaVideo llamada={llamadaDePrueba({ participantes: [presentador], presentador })} yo={yo} sala={sala} controlesFuera />);
     for (const recuadro of screen.getAllByRole('group')) {
       const [video, nombre] = recuadro.children;
+      expect(recuadro.children).toHaveLength(2);
       expect(video.querySelector('video')).toBeTruthy();
       expect(video.textContent).not.toContain('@');
       expect(nombre.textContent).toContain('@');
     }
+  });
+});
+
+describe('«Cambiar diseño»', () => {
+  const yo = { username: 'ana', avatar: 'verde' };
+  const sala = { id: 'AZA-04K', nombre: 'Álgebra' };
+  const persona = (peerId: string, username: string) => ({ peerId, uid: peerId, username, avatar: 'azul', camara: true, microfono: true, estado: 'conectado' as const, stream: null, presentando: false });
+  const dos = [persona('B', 'luis'), persona('C', 'sofi')];
+  const montar = (cambios: Partial<Llamada> = {}) => render(<SalaVideo llamada={llamadaDePrueba({ participantes: dos, ...cambios })} yo={yo} sala={sala} />);
+  const elegir = (nombre: RegExp) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar diseño' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: nombre }));
+  };
+  const diseno = (c: HTMLElement) => c.querySelector('[data-diseno]')!.getAttribute('data-diseno');
+  const visibles = (c: HTMLElement) => [...c.querySelectorAll('[role="group"]')]
+    .filter((g) => !g.parentElement!.parentElement!.className.includes('hidden'))
+    .map((g) => g.getAttribute('aria-label')!.match(/@\w+/)![0]);
+
+  afterEach(() => elegirDiseno('auto'));
+
+  it('ofrece 4 diseños, marca el activo, se cierra con Esc y anuncia el elegido', () => {
+    montar();
+    const boton = screen.getByRole('button', { name: 'Cambiar diseño' });
+    fireEvent.click(boton);
+    expect(screen.getAllByRole('menuitemradio')).toHaveLength(4);
+    const auto = screen.getByRole('menuitemradio', { name: /Automático/ });
+    expect(auto.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(auto);
+    fireEvent.keyDown(auto, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(boton);
+    elegir(/Barra lateral/);
+    expect(screen.getByText('Diseño: Barra lateral')).toBeTruthy();
+  });
+
+  it('cambiar de diseño conserva los mismos <video>', () => {
+    const { container } = montar();
+    const antes = [...container.querySelectorAll('video')];
+    for (const nombre of [/Destacado/, /Barra lateral/, /Mosaico/]) {
+      elegir(nombre);
+      expect([...container.querySelectorAll('video')]).toEqual(antes);
+    }
+  });
+
+  it('Automático es Mosaico y pasa a Destacado mientras alguien presenta', () => {
+    const { container, unmount } = montar();
+    expect(diseno(container)).toBe('mosaico');
+    unmount();
+    const presenta = { ...dos[1], presentando: true };
+    const otra = montar({ participantes: [dos[0], presenta], presentador: presenta });
+    expect(diseno(otra.container)).toBe('destacado');
+    expect(visibles(otra.container)).toEqual(['@sofi']);
+  });
+
+  it('Destacado muestra a quien habla, salvo que haya alguien fijado', () => {
+    const { container, rerender } = montar({ hablando: new Set(['C']) });
+    elegir(/Destacado/);
+    expect(visibles(container)).toEqual(['@sofi']);
+    fireEvent.click(screen.getByRole('button', { name: 'Fijar a @sofi' }));
+    rerender(<SalaVideo llamada={llamadaDePrueba({ participantes: dos, hablando: new Set(['B']) })} yo={yo} sala={sala} />);
+    expect(visibles(container)).toEqual(['@sofi']);
+    fireEvent.click(screen.getByRole('button', { name: 'Dejar de fijar a @sofi' }));
+    expect(visibles(container)).toEqual(['@luis']);
+  });
+
+  it('recuerda el diseño al volver a entrar', () => {
+    const primera = montar();
+    elegir(/Barra lateral/);
+    primera.unmount();
+    expect(diseno(montar().container)).toBe('lateral');
   });
 });
