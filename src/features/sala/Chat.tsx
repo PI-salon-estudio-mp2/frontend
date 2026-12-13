@@ -9,6 +9,15 @@ import { fechaCompleta, horaMensaje } from './formato';
 export const MAX_MENSAJE = 1000;
 /** A cuántos píxeles del final se considera que la persona está «abajo» del chat. */
 const UMBRAL_ABAJO_PX = 80;
+/** Una pausa mayor que esta entre dos mensajes de la misma persona vuelve a mostrar su nombre. */
+const PAUSA_NUEVO_GRUPO_MS = 5 * 60_000;
+
+/** ¿Lleva nombre y hora? Sí, salvo que siga de cerca a otro mensaje de la misma persona. */
+function iniciaGrupo(mensaje: Mensaje, anterior?: Mensaje) {
+  // Dos cuentas eliminadas (autorUid null) pueden ser personas distintas: no se agrupan.
+  if (!anterior || mensaje.autorUid === null || anterior.autorUid !== mensaje.autorUid) return true;
+  return Date.parse(mensaje.creadoEn) - Date.parse(anterior.creadoEn) > PAUSA_NUEVO_GRUPO_MS;
+}
 
 interface ChatProps {
   mensajes: Mensaje[];
@@ -141,8 +150,10 @@ export function Chat({ mensajes, miUid, conectado, enviar, anteriores, onCargarA
           ) : (
             <>
               <InicioHistorial anteriores={anteriores} total={mensajes.length} onCargar={onCargarAnteriores} />
-              <ol className="space-y-3">
-                {mensajes.map((m) => <ItemMensaje key={m.id} mensaje={m} mio={m.autorUid === miUid} />)}
+              <ol>
+                {mensajes.map((m, i) => (
+                  <ItemMensaje key={m.id} mensaje={m} mio={m.autorUid === miUid} primero={iniciaGrupo(m, mensajes[i - 1])} />
+                ))}
               </ol>
             </>
           )}
@@ -218,19 +229,21 @@ function InicioHistorial({ anteriores, total, onCargar }: {
   );
 }
 
-function ItemMensaje({ mensaje, mio }: { mensaje: Mensaje; mio: boolean }) {
+function ItemMensaje({ mensaje, mio, primero }: { mensaje: Mensaje; mio: boolean; primero: boolean }) {
   const autor = mensaje.autorUid === null ? 'Usuario eliminado' : `@${mensaje.autorUsername}`;
   return (
-    <li className={`flex ${mio ? 'justify-end' : 'justify-start'}`}>
-      {/* Orden de lectura: autor, hora y texto. */}
-      <article className={`max-w-[85%] rounded-2xl px-4 py-2.5 ${mio ? 'bg-primary-50 ring-1 ring-primary-200' : 'bg-canvas ring-1 ring-line'}`}>
-        <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-          <span className="font-bold text-ink">{mio ? `${autor} (tú)` : autor}</span>
-          <time dateTime={mensaje.creadoEn} title={fechaCompleta(mensaje.creadoEn)} className="text-muted">
-            {horaMensaje(mensaje.creadoEn)}
-          </time>
-        </p>
-        <p className="mt-1 whitespace-pre-wrap wrap-anywhere text-ink">{mensaje.texto}</p>
+    <li className={`flex first:mt-0 ${primero ? 'mt-3' : 'mt-1'} ${mio ? 'justify-end' : 'justify-start'}`}>
+      {/* Orden de lectura: autor, hora y texto. Los que siguen en el grupo solo llevan el texto (la hora, al pasar el mouse). */}
+      <article title={primero ? undefined : fechaCompleta(mensaje.creadoEn)} className={`max-w-[85%] rounded-2xl px-4 py-2.5 ${mio ? 'bg-primary-50 ring-1 ring-primary-200' : 'bg-canvas ring-1 ring-line'}`}>
+        {primero && (
+          <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
+            <span className="font-bold text-ink">{mio ? `${autor} (tú)` : autor}</span>
+            <time dateTime={mensaje.creadoEn} title={fechaCompleta(mensaje.creadoEn)} className="text-muted">
+              {horaMensaje(mensaje.creadoEn)}
+            </time>
+          </p>
+        )}
+        <p className={`whitespace-pre-wrap wrap-anywhere text-ink ${primero ? 'mt-1' : ''}`}>{mensaje.texto}</p>
       </article>
     </li>
   );

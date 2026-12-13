@@ -17,21 +17,3 @@ export function columnas(total: number): { celular: number; computador: number }
   if (total <= 9) return { celular: 2, computador: 3 };
   return { celular: 2, computador: 4 };
 }
-
-// Clases completas (Tailwind solo genera las que aparecen escritas). Separación: gap-4 (1 rem).
-const ANCHO_CELULAR: Record<number, string> = {
-  1: 'w-full',
-  2: 'w-[calc(50%-0.5rem)]',
-};
-const ANCHO_COMPUTADOR: Record<number, string> = {
-  1: 'sm:w-full lg:w-[calc(58%-0.5rem)]',
-  2: 'sm:w-[calc(50%-0.5rem)]',
-  3: 'sm:w-[calc(50%-0.5rem)] lg:w-[calc(33.333%-0.667rem)]',
-  4: 'sm:w-[calc(33.333%-0.667rem)] lg:w-[calc(25%-0.75rem)]',
-};
-
-/** Clases de ancho de cada recuadro para ese número de personas. */
-export function anchoRecuadro(total: number): string {
-  const { celular, computador } = columnas(total);
-  return `${ANCHO_CELULAR[celular]} ${ANCHO_COMPUTADOR[computador]}`;
-}

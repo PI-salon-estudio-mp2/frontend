@@ -29,6 +29,9 @@ export function Sala() {
   return <InteriorSala key={`${estado.user.uid}:${roomId}`} id={roomId} miUid={estado.user.uid} />;
 }
 
+/** 99rem de página = 1110 px de video + su marco + separación + chat de 22,5rem. */
+const COLUMNAS_LLAMADA = 'lg:grid-cols-[minmax(0,1fr)_18rem] min-[99rem]:grid-cols-[minmax(0,1fr)_22.5rem]';
+
 /**
  * Interior de la sala: se entra validando el ID en el servidor de tiempo real (US-08) y
  * tiene cuatro zonas: video (US-09/US-12), chat (US-10/US-11), participantes y datos de la sala.
@@ -109,7 +112,7 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
     <div
       // Con la barra fija de micrófono y cámara (celular) se deja espacio abajo, también para los avisos.
       // En celular horizontal (pantalla baja) esa barra va en el flujo de la página: no hace falta el espacio.
-      className={`mx-auto max-w-6xl px-4 sm:px-6 ${pestanas ? 'pb-40 corto:pb-10 [--alto-barra-inferior:7.5rem] corto:[--alto-barra-inferior:0px]' : 'pb-10'} ${llamada.dentro ? 'lg:pt-6' : 'lg:py-14'}`}
+      className={`mx-auto ${llamada.dentro ? 'max-w-[99rem]' : 'max-w-6xl'} px-4 sm:px-6 ${pestanas ? 'pb-40 corto:pb-10 [--alto-barra-inferior:7.5rem] corto:[--alto-barra-inferior:0px]' : 'pb-10'} ${llamada.dentro ? 'lg:pt-6' : 'lg:py-14'}`}
     >
       {/* Celular: «Salir de la sala» siempre a la vista, fijo debajo del encabezado al hacer scroll (#35). */}
       <div className="sticky top-16 z-20 corto:static -mx-4 mb-4 border-b border-line bg-canvas/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:hidden">
@@ -118,7 +121,7 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
           Salir de la sala
         </ButtonLink>
       </div>
-      <PageHeader title={titulo} actions={acciones} />
+      <PageHeader title={titulo} actions={acciones} compacto={llamada.dentro} />
 
       {estado.fase === 'lista' && <EstadoConexion conexion={conexion} onReintentar={reconectar} />}
       {/* Un solo aviso a la vez: el de «ID copiado» reemplaza al de «Sala creada» o «Nombre actualizado». */}
@@ -182,7 +185,8 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
       {estado.fase === 'lista' && (
         // Computador: video (2/3) con participantes y datos debajo, y el chat a la derecha con la altura de la
         // pantalla, así se ve el video y se escribe sin hacer scroll. El video no cambia de lugar al entrar.
-        <div className={eligiendo ? '' : 'lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start lg:gap-6'}>
+        // Dentro de la llamada el chat tiene ancho fijo y todo lo demás es para el video.
+        <div className={eligiendo ? '' : `lg:grid lg:items-start lg:gap-6 ${COLUMNAS_LLAMADA}`}>
           <div className="min-w-0">
             <div {...panel('video')}>
               <SalaVideo llamada={llamada} yo={yo} sala={{ id, nombre: titulo }} notificarCopia={notificarCopia} controlesFuera={pestanas} />

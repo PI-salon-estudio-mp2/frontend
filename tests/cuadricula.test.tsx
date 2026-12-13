@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anchoRecuadro, columnas } from '../src/features/video/cuadricula';
+import { columnas } from '../src/features/video/cuadricula';
 import type { ParticipanteVideo } from '../src/features/video/gestorLlamada';
 import { avisosEntreListas } from '../src/features/video/useAvisosLlamada';
 
@@ -15,15 +15,6 @@ describe('Cuadrícula de participantes (US-09)', () => {
     expect(columnas(4)).toEqual({ celular: 2, computador: 2 });
     expect(columnas(6)).toEqual({ celular: 2, computador: 3 });
     expect(columnas(12)).toEqual({ celular: 2, computador: 4 });
-  });
-
-  it('cada número de personas tiene clases de ancho escritas completas', () => {
-    for (const total of [1, 2, 3, 4, 5, 6, 9, 10, 16]) {
-      const clases = anchoRecuadro(total);
-      expect(/^w-/.test(clases) && clases.includes('sm:w-')).toBe(true);
-    }
-    expect(anchoRecuadro(2)).toBe('w-full sm:w-[calc(50%-0.5rem)]');
-    expect(anchoRecuadro(4)).toBe('w-[calc(50%-0.5rem)] sm:w-[calc(50%-0.5rem)]');
   });
 });
 

@@ -33,6 +33,25 @@ it('muestra cada mensaje con autor, hora y texto, en orden', () => {
   expect(items[0].querySelector('time')?.getAttribute('dateTime')).toBe(msg('1', 'luis', '').creadoEn);
 });
 
+it('agrupa los mensajes seguidos de la misma persona: nombre y hora solo en el primero', () => {
+  montar([msg('1', 'luis', 'Uno'), msg('2', 'luis', 'Dos', 20), msg('3', 'luis', 'Tres', 40), msg('4', 'ana', 'Vale', 50), msg('5', 'luis', 'Cuatro', 55)]);
+  const items = screen.getAllByRole('listitem');
+  expect(items.map((li) => li.textContent?.includes('@'))).toEqual([true, false, false, true, true]);
+  expect(items.map((li) => li.querySelector('time') !== null)).toEqual([true, false, false, true, true]);
+  expect(items[1].textContent).toBe('Dos');
+});
+
+it('tras una pausa de más de 5 minutos vuelve a mostrar el nombre', () => {
+  montar([msg('1', 'luis', 'Uno'), msg('2', 'luis', 'Dos', 300), msg('3', 'luis', 'Tres', 601)]);
+  expect(screen.getAllByRole('listitem').map((li) => li.textContent?.includes('@luis'))).toEqual([true, false, true]);
+});
+
+it('no agrupa mensajes de cuentas eliminadas', () => {
+  const eliminado = (id: string): Mensaje => ({ ...msg(id, 'x', id), autorUid: null });
+  montar([eliminado('1'), eliminado('2')]);
+  expect(screen.getAllByText('Usuario eliminado')).toHaveLength(2);
+});
+
 it('Enter envía el mensaje sin espacios de más y limpia el campo', async () => {
   const { enviar } = montar([]);
   fireEvent.change(campo(), { target: { value: '  Hola grupo  ' } });
