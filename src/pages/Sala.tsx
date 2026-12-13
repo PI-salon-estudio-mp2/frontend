@@ -29,6 +29,9 @@ export function Sala() {
   return <InteriorSala key={`${estado.user.uid}:${roomId}`} id={roomId} miUid={estado.user.uid} />;
 }
 
+/** 99rem de página = 1110 px de pantalla compartida + marco del video + separación + chat de 22,5rem. */
+const COLUMNAS_PRESENTACION = 'lg:grid-cols-[minmax(0,1fr)_18rem] min-[99rem]:grid-cols-[minmax(0,1fr)_22.5rem]';
+
 /**
  * Interior de la sala: se entra validando el ID en el servidor de tiempo real (US-08) y
  * tiene cuatro zonas: video (US-09/US-12), chat (US-10/US-11), participantes y datos de la sala.
@@ -39,6 +42,8 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
   const yo = presentes.find((u) => u.uid === miUid) ?? { username: '', avatar: '' };
   // Hasta que elige cómo entrar al video solo se ve ese paso (prototipo D-01 a D-03).
   const eligiendo = !llamada.dentro;
+  // US-14 · Mientras alguien presenta, en computador la sala usa el espacio de los lados para agrandar la pantalla.
+  const enPresentacion = llamada.dentro && !!(llamada.presentando || llamada.presentador);
   // US-09 · Cámara y micrófono de cada uno en la lista de participantes.
   const mediosPorUid = new Map(llamada.participantes.map((p) => [p.uid, { camara: p.camara, microfono: p.microfono }]));
   if (llamada.dentro) mediosPorUid.set(miUid, { camara: llamada.medios.camara, microfono: llamada.medios.microfono });
@@ -109,7 +114,7 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
     <div
       // Con la barra fija de micrófono y cámara (celular) se deja espacio abajo, también para los avisos.
       // En celular horizontal (pantalla baja) esa barra va en el flujo de la página: no hace falta el espacio.
-      className={`mx-auto max-w-6xl px-4 sm:px-6 ${pestanas ? 'pb-40 corto:pb-10 [--alto-barra-inferior:7.5rem] corto:[--alto-barra-inferior:0px]' : 'pb-10'} ${llamada.dentro ? 'lg:pt-6' : 'lg:py-14'}`}
+      className={`mx-auto ${enPresentacion ? 'max-w-[99rem]' : 'max-w-6xl'} px-4 sm:px-6 ${pestanas ? 'pb-40 corto:pb-10 [--alto-barra-inferior:7.5rem] corto:[--alto-barra-inferior:0px]' : 'pb-10'} ${llamada.dentro ? 'lg:pt-6' : 'lg:py-14'}`}
     >
       {/* Celular: «Salir de la sala» siempre a la vista, fijo debajo del encabezado al hacer scroll (#35). */}
       <div className="sticky top-16 z-20 corto:static -mx-4 mb-4 border-b border-line bg-canvas/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:hidden">
@@ -182,7 +187,8 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
       {estado.fase === 'lista' && (
         // Computador: video (2/3) con participantes y datos debajo, y el chat a la derecha con la altura de la
         // pantalla, así se ve el video y se escribe sin hacer scroll. El video no cambia de lugar al entrar.
-        <div className={eligiendo ? '' : 'lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start lg:gap-6'}>
+        // Con alguien presentando (US-14) el chat tiene ancho fijo y todo lo demás es para la pantalla compartida.
+        <div className={eligiendo ? '' : `lg:grid lg:items-start lg:gap-6 ${enPresentacion ? COLUMNAS_PRESENTACION : 'lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]'}`}>
           <div className="min-w-0">
             <div {...panel('video')}>
               <SalaVideo llamada={llamada} yo={yo} sala={{ id, nombre: titulo }} notificarCopia={notificarCopia} controlesFuera={pestanas} />

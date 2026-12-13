@@ -163,7 +163,7 @@ avisa el **servidor** con el evento `screen:state` (contrato del BE Lead publica
 | Caso | Qué pasa | Qué ve el estudiante |
 |---|---|---|
 | «Compartir pantalla» | El navegador abre su selector. Al elegir, la pista de la pantalla reemplaza al video propio en todas las conexiones. Si la cámara estaba encendida se detiene de verdad (se apaga la luz) | El recuadro principal pasa a ser el aviso «Estás presentando tu pantalla» con el botón «Dejar de compartir» (no ve su propia pantalla repetida: efecto espejo, #60); el botón de la barra pasa a «Dejar de compartir» |
-| Los demás | Reciben `screen:state` y la pantalla ocupa el recuadro principal; los demás van en una fila pequeña | «@nombre está presentando su pantalla» (aviso y lector de pantalla) |
+| Los demás | Reciben `screen:state` y la pantalla ocupa el recuadro principal; los demás van en una fila pequeña. En computador la sala se ensancha y ese recuadro mide hasta 1110×600 (también el aviso de quien presenta), con el chat al lado; en ventanas más angostas se reduce en proporción | «@nombre está presentando su pantalla» (aviso y lector de pantalla) |
 | Dos pulsan «Compartir pantalla» a la vez | El servidor da el turno a una; la otra recibe `SCREEN_BUSY`, se detiene su captura y no cambia nada | «@nombre está presentando. Cuando termine, podrás compartir tu pantalla.» |
 | Quien presenta cierra la pestaña o pierde la red | El servidor avisa `screen:state` false y `rtc:peer-left` | Vuelve la cuadrícula; «@nombre dejó de presentar» |
 | Detenerla desde la aplicación | Se envía un video negro y, si la cámara estaba encendida, se vuelve a encender (sin aviso de permiso). Si estaba apagada, sigue apagada | Vuelve la cuadrícula; «@nombre dejó de presentar» |

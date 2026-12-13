@@ -28,13 +28,19 @@ export const AVATAR_RECUADRO = 'h-10 max-h-full w-auto aspect-square overflow-hi
 const ANCHO_PRESENTACION = 'w-[calc(50%-0.5rem)] sm:w-[calc(33.333%-0.667rem)] lg:w-[calc(25%-0.75rem)]';
 
 /**
+ * US-14 · Recuadro principal mientras alguien presenta. En computador mide hasta 1110×600 (37:20) para leer lo
+ * compartido sin hacer zoom; si la ventana es más angosta se reduce en proporción. El video no se deforma.
+ */
+const RECUADRO_PRINCIPAL = 'w-full lg:mx-auto lg:aspect-[37/20] lg:max-w-[1110px]';
+
+/**
  * #60 · Quien presenta no ve su propia pantalla en grande: si comparte toda la pantalla, se vería la pantalla
  * dentro de la pantalla, repetida (efecto espejo). En su lugar ve este aviso con el botón para dejar de compartir;
  * los demás siguen viendo la pantalla compartida como el recuadro principal.
  */
 function PanelPresentando({ onDejar }: { onDejar: () => void | Promise<void> }) {
   return (
-    <div className="flex min-h-56 w-full flex-col items-center justify-center gap-3 rounded-card border border-primary-200 bg-primary-50 p-6 text-center">
+    <div className={`flex min-h-56 flex-col items-center justify-center gap-3 rounded-card border border-primary-200 bg-primary-50 p-6 text-center ${RECUADRO_PRINCIPAL}`}>
       <Icon name="screen" className="size-10 text-primary-700" />
       <p className="text-lg font-bold text-ink">Estás presentando tu pantalla</p>
       <p className="max-w-md text-muted">Los demás ven tu pantalla en lugar de tu cámara. Tu micrófono sigue como lo dejaste.</p>
@@ -90,7 +96,7 @@ export function CuadriculaVideo({ llamada, yo, sala, miAvatar, notificarCopia }:
 
   // Alguien presenta: su pantalla va arriba, grande, y los demás debajo, pequeños. Si soy yo, en vez de mi propia
   // pantalla repetida veo el aviso «Estás presentando tu pantalla» (#60).
-  const principal = presentando ? <PanelPresentando onDejar={llamada.dejarDeCompartir} /> : presentador ? recuadroDe(presentador, 'w-full') : null;
+  const principal = presentando ? <PanelPresentando onDejar={llamada.dejarDeCompartir} /> : presentador ? recuadroDe(presentador, RECUADRO_PRINCIPAL) : null;
   if (principal) {
     const otros = participantes.filter((p) => presentando || p.peerId !== presentador?.peerId);
     return (

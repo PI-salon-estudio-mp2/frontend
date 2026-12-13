@@ -311,4 +311,14 @@ describe('quien presenta no ve su pantalla repetida (#60)', () => {
     expect(screen.getByRole('group', { name: 'Video de @luis, presentando su pantalla' })).toBeTruthy();
     expect(screen.queryByText('Estás presentando tu pantalla')).toBeNull();
   });
+
+  it('en computador el recuadro principal es de 1110×600, tanto la pantalla compartida como el aviso de quien presenta', () => {
+    const presentador = { peerId: 'B', uid: 'uid-B', username: 'luis', avatar: 'azul', camara: true, microfono: true, estado: 'conectado' as const, stream: null, presentando: true };
+    const { unmount } = render(<SalaVideo llamada={llamadaDePrueba({ participantes: [presentador], presentador })} yo={yo} sala={sala} controlesFuera />);
+    const pantalla = screen.getByRole('group', { name: 'Video de @luis, presentando su pantalla' });
+    expect(pantalla.className).toContain('lg:aspect-[37/20] lg:max-w-[1110px]');
+    unmount();
+    render(<SalaVideo llamada={llamadaDePrueba({ presentando: true })} yo={yo} sala={sala} controlesFuera />);
+    expect(screen.getByText('Estás presentando tu pantalla').parentElement?.className).toContain('lg:aspect-[37/20] lg:max-w-[1110px]');
+  });
 });
