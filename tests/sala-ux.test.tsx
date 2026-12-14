@@ -367,25 +367,43 @@ describe('«Cambiar diseño»', () => {
     }
   });
 
-  it('Automático es Mosaico y pasa a Destacado mientras alguien presenta', () => {
+  it('Automático es Mosaico y, si alguien presenta, deja su pantalla grande y a los demás al lado, primero con cámara', () => {
     const { container, unmount } = montar();
     expect(diseno(container)).toBe('mosaico');
     unmount();
-    const presenta = { ...dos[1], presentando: true };
-    const otra = montar({ participantes: [dos[0], presenta], presentador: presenta });
-    expect(diseno(otra.container)).toBe('destacado');
-    expect(visibles(otra.container)).toEqual(['@sofi']);
+    const presenta = { ...persona('P', 'pedro'), presentando: true };
+    const sinCamara = { ...persona('B', 'luis'), camara: false };
+    const otra = montar({ participantes: [sinCamara, persona('C', 'sofi'), presenta], presentador: presenta });
+    expect(diseno(otra.container)).toBe('presentacion');
+    expect(visibles(otra.container).sort()).toEqual(['@ana', '@luis', '@pedro', '@sofi']);
+    const orden = (nombre: string) => Number((otra.container.querySelector(`[aria-label^="Video de ${nombre}"]`)!.parentElement!.parentElement as HTMLElement).style.order);
+    expect(orden('@sofi')).toBeLessThan(orden('@luis'));
+  });
+
+  it('al lado de la presentación caben 4 personas; el resto se cuenta', () => {
+    const presenta = { ...persona('P', 'pedro'), presentando: true };
+    const otros = ['a', 'b', 'c', 'd', 'e'].map((n) => persona(n, n));
+    const { container } = montar({ participantes: [...otros, presenta], presentador: presenta });
+    expect(visibles(container)).toHaveLength(5);
+    expect(screen.getByText('+2 más en la llamada')).toBeTruthy();
+    expect(container.querySelectorAll('video')).toHaveLength(7);
+  });
+
+  it('en Destacado también se ve mi recuadro', () => {
+    const { container } = montar({ hablando: new Set(['C']) });
+    elegir(/Destacado/);
+    expect(visibles(container)).toEqual(['@ana', '@sofi']);
   });
 
   it('Destacado muestra a quien habla, salvo que haya alguien fijado', () => {
     const { container, rerender } = montar({ hablando: new Set(['C']) });
     elegir(/Destacado/);
-    expect(visibles(container)).toEqual(['@sofi']);
+    expect(visibles(container)).toEqual(['@ana', '@sofi']);
     fireEvent.click(screen.getByRole('button', { name: 'Fijar a @sofi' }));
     rerender(<SalaVideo llamada={llamadaDePrueba({ participantes: dos, hablando: new Set(['B']) })} yo={yo} sala={sala} />);
-    expect(visibles(container)).toEqual(['@sofi']);
+    expect(visibles(container)).toEqual(['@ana', '@sofi']);
     fireEvent.click(screen.getByRole('button', { name: 'Dejar de fijar a @sofi' }));
-    expect(visibles(container)).toEqual(['@luis']);
+    expect(visibles(container)).toEqual(['@ana', '@luis']);
   });
 
   it('recuerda el diseño al volver a entrar', () => {

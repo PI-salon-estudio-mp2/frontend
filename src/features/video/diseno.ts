@@ -9,7 +9,7 @@ export type Diseno = 'auto' | 'mosaico' | 'destacado' | 'lateral';
 export const DISENOS: { id: Diseno; texto: string; detalle: string }[] = [
   { id: 'auto', texto: 'Automático', detalle: 'La sala elige según lo que pasa' },
   { id: 'mosaico', texto: 'Mosaico', detalle: 'Todos del mismo tamaño' },
-  { id: 'destacado', texto: 'Destacado', detalle: 'Solo quien habla o presenta' },
+  { id: 'destacado', texto: 'Destacado', detalle: 'Quien habla o presenta, y tú' },
   { id: 'lateral', texto: 'Barra lateral', detalle: 'Uno grande y los demás al lado' },
 ];
 
@@ -21,12 +21,15 @@ export const disenosDisponibles = (esComputador: boolean) =>
 export const disenoVigente = (elegido: Diseno, esComputador: boolean): Diseno =>
   disenosDisponibles(esComputador).some((d) => d.id === elegido) ? elegido : 'auto';
 
-/** Lo que se dibuja: «Automático» es Mosaico y pasa a Destacado mientras alguien presenta. */
-export function disenoAplicado(elegido: Diseno, esComputador: boolean, hayPresentacion: boolean, total: number): Exclude<Diseno, 'auto'> {
+/** `presentacion`: lo compartido grande y las cámaras al lado (solo lo usa «Automático»). */
+export type DisenoAplicado = Exclude<Diseno, 'auto'> | 'presentacion';
+
+/** Lo que se dibuja: «Automático» es Mosaico y pasa a `presentacion` mientras alguien presenta. */
+export function disenoAplicado(elegido: Diseno, esComputador: boolean, hayPresentacion: boolean, total: number): DisenoAplicado {
   if (total <= 1 && !hayPresentacion) return 'mosaico';
   const vigente = disenoVigente(elegido, esComputador);
   if (vigente !== 'auto') return vigente;
-  return hayPresentacion ? 'destacado' : 'mosaico';
+  return hayPresentacion ? 'presentacion' : 'mosaico';
 }
 
 const CLAVE = 'diseno-sala';
