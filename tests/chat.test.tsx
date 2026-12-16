@@ -64,10 +64,24 @@ it('no envía mensajes vacíos o con solo espacios, y Shift+Enter no envía', as
   const { enviar } = montar([]);
   fireEvent.change(campo(), { target: { value: '    ' } });
   await act(async () => { fireEvent.keyDown(campo(), { key: 'Enter' }); });
-  fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar mensaje' }));
   fireEvent.change(campo(), { target: { value: 'línea 1' } });
   await act(async () => { fireEvent.keyDown(campo(), { key: 'Enter', shiftKey: true }); });
   expect(enviar).not.toHaveBeenCalled();
+});
+
+it('el botón de flecha se enciende solo con texto y sigue alcanzable con el teclado', async () => {
+  const { enviar } = montar([]);
+  const boton = screen.getByRole('button', { name: 'Enviar mensaje' }) as HTMLButtonElement;
+  const estado = () => [boton.getAttribute('aria-disabled'), boton.classList.contains('bg-primary-600')];
+  expect(estado()).toEqual(['true', false]);
+  expect(boton.disabled).toBe(false);
+  expect(boton.tabIndex).toBe(0);
+  fireEvent.change(campo(), { target: { value: 'Hola' } });
+  expect(estado()).toEqual(['false', true]);
+  await act(async () => { fireEvent.click(boton); });
+  expect(enviar).toHaveBeenCalledWith('Hola');
+  expect(estado()).toEqual(['true', false]);
 });
 
 it('si el envío falla conserva el borrador y explica el error', async () => {
