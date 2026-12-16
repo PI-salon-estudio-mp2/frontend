@@ -122,6 +122,8 @@ export function Chat({ mensajes, miUid, conectado, enviar, anteriores, onCargarA
   }
 
   const vacio = texto.trim() === '';
+  /** El botón se ve encendido solo si hay algo que enviar y con qué enviarlo. */
+  const apagado = vacio || !conectado;
   const restantes = MAX_MENSAJE - texto.length;
 
   return (
@@ -174,7 +176,9 @@ export function Chat({ mensajes, miUid, conectado, enviar, anteriores, onCargarA
           Enter envía · Shift + Enter hace un salto de línea
           {restantes < 100 && <span className={restantes < 0 ? ' font-bold text-danger-700' : ''}> · Te quedan {restantes} caracteres</span>}
         </p>
-        <div className="flex items-end gap-3">
+        {/* El borde y el foco son del contenedor: así el botón queda dentro del campo sin tapar el texto,
+            la barra de desplazamiento ni el control para agrandarlo. */}
+        <div className={`flex items-end rounded-xl border bg-surface has-[textarea:focus-visible]:outline-3 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-(--focus-ring) ${error ? 'border-danger-700 ring-1 ring-danger-700' : 'border-field-border'}`}>
           <textarea
             ref={campo}
             id={idCampo}
@@ -185,12 +189,17 @@ export function Chat({ mensajes, miUid, conectado, enviar, anteriores, onCargarA
             aria-describedby={error ? `${idAyuda} ${idError}` : idAyuda}
             aria-invalid={error ? true : undefined}
             placeholder={conectado ? 'Escribe aquí…' : 'Esperando la conexión…'}
-            className={`max-h-40 min-h-11 w-full resize-y rounded-xl border bg-surface px-4 py-2.5 text-base text-ink ${error ? 'border-danger-700 ring-1 ring-danger-700' : 'border-field-border'}`}
+            className="max-h-40 min-h-11 min-w-0 flex-1 resize-y rounded-xl bg-transparent py-2.5 pr-2 pl-4 text-base text-ink focus-visible:outline-none"
           />
-          <Button type="submit" aria-disabled={vacio || enviando || !conectado} className="shrink-0">
+          <button
+            type="submit"
+            aria-label="Enviar mensaje"
+            title="Enviar mensaje"
+            aria-disabled={apagado || enviando}
+            className={`m-1 grid size-11 shrink-0 place-items-center rounded-lg transition-colors duration-150 aria-disabled:cursor-not-allowed ${apagado ? 'text-muted opacity-60' : 'bg-primary-600 text-white hover:bg-primary-700 active:bg-primary-800'}`}
+          >
             {enviando ? <Spinner className="size-5 text-current" /> : <Icon name="arrowRight" className="size-5" />}
-            {enviando ? 'Enviando…' : 'Enviar'}
-          </Button>
+          </button>
         </div>
         <div role="alert">
           {error && (

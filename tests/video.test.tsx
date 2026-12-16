@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ICE_RESPALDO, leerEstadoPantalla, leerIceServers, leerPeer, leerSenal } from '../src/features/video/contratoVideo';
 import { GestorLlamada, type CanalVideo, type ParticipanteVideo } from '../src/features/video/gestorLlamada';
-import { motivoDelError, obtenerMedios, obtenerPantalla, textoPantallaNoComparte, vigilarPistas } from '../src/features/video/medios';
+import { motivoDelError, obtenerMedios, obtenerPantalla, pistaDeRelleno, textoPantallaNoComparte, vigilarPistas } from '../src/features/video/medios';
 
 // ---------- Dobles de prueba: canal (socket) y peers de simple-peer ----------
 
@@ -259,6 +259,34 @@ describe('Apagar la cámara de verdad', () => {
     m.gestor.salir();
     m.gestor.cambiarPista(negra, camara);
     expect(m.peers[0].cambios).toHaveLength(1);
+  });
+});
+
+
+describe('Video negro de relleno (CP-F-18)', () => {
+  it('se sigue repintando mientras la pista vive, para que quien entra después reciba fotogramas', () => {
+    vi.useFakeTimers();
+    const pista = { readyState: 'live' as MediaStreamTrackState };
+    const fillRect = vi.fn();
+    const lienzo = {
+      getContext: () => ({ fillRect }),
+      captureStream: () => ({ getVideoTracks: () => [pista] }),
+    };
+    const crear = vi.spyOn(document, 'createElement').mockReturnValue(lienzo as unknown as HTMLCanvasElement);
+    try {
+      expect(pistaDeRelleno()).toBe(pista);
+      fillRect.mockClear();
+      vi.advanceTimersByTime(2_000);
+      expect(fillRect).toHaveBeenCalledTimes(4);
+      // Al detenerla (cámara encendida otra vez o salida de la sala) se deja de repintar.
+      pista.readyState = 'ended';
+      vi.advanceTimersByTime(2_000);
+      expect(fillRect).toHaveBeenCalledTimes(4);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      crear.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });
 
