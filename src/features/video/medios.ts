@@ -84,18 +84,34 @@ export async function obtenerCamara(pedir: PedirMedios | null = pedirDelNavegado
   }
 }
 
+/** Cada cuánto se repinta el lienzo de relleno: es lo máximo que tarda en sonar quien tiene la cámara apagada. */
+const REPINTADO_RELLENO_MS = 500;
+
 /**
  * Pista de video negra (un lienzo vacío) que ocupa el lugar de la cámara mientras está apagada: así la
  * cámara se puede detener de verdad (se apaga la luz) sin cerrar las conexiones. null si el navegador
  * no permite capturar un lienzo.
+ *
+ * Un lienzo solo envía un fotograma cuando se repinta. Se repinta mientras la pista viva porque una
+ * conexión nueva (alguien que entra después) sin ningún fotograma deja su <video> esperando, y entonces
+ * tampoco reproduce el audio (CP-F-18).
  */
 export function pistaDeRelleno(): MediaStreamTrack | null {
   try {
     const lienzo = document.createElement('canvas');
     lienzo.width = 16;
     lienzo.height = 9;
-    lienzo.getContext('2d')?.fillRect(0, 0, lienzo.width, lienzo.height);
-    return lienzo.captureStream?.(1).getVideoTracks()[0] ?? null;
+    const dibujo = lienzo.getContext('2d');
+    const pintar = () => dibujo?.fillRect(0, 0, lienzo.width, lienzo.height);
+    pintar();
+    const pista = lienzo.captureStream?.(1000 / REPINTADO_RELLENO_MS).getVideoTracks()[0];
+    if (!pista) return null;
+    const repintado = setInterval(() => {
+      // stop() no dispara ningún evento: se mira el estado para dejar de repintar.
+      if (pista.readyState === 'ended') clearInterval(repintado);
+      else pintar();
+    }, REPINTADO_RELLENO_MS);
+    return pista;
   } catch {
     return null;
   }

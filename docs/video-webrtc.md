@@ -120,6 +120,11 @@ No hay eventos nuevos: el estado de cámara y micrófono sigue viajando con `rtc
 | La cámara se desconecta en plena llamada | Igual que «Apagar cámara», más el aviso «Tu cámara dejó de funcionar…» | Cámara tachada (no se quedan con un video congelado) |
 | No se puede volver a encender la cámara (ocupada o bloqueada) | La cámara sigue apagada y sale el motivo bajo los botones | Sin cambios |
 
+**El video negro se repinta cada 500 ms (CP-F-18).** Un lienzo solo envía un fotograma cuando se repinta. Sin
+fotogramas, quien entra con la otra persona ya con la cámara apagada recibe el audio, pero su `<video>` se
+queda esperando la imagen y **no reproduce nada**. Vale igual si quien no tiene cámara es quien entra, y para
+quien entró sin cámara (solo micrófono). Ver `pistaDeRelleno` en `medios.ts`.
+
 Accesibilidad: los botones tienen un texto que dice la acción («Silenciar», «Activar micrófono»,
 «Apagar cámara», «Encender cámara»), por eso no llevan `aria-pressed`; una región `role="status"` anuncia
 «Micrófono silenciado. Cámara encendida.» al cambiar. Los íconos tachados siempre van con texto para el
