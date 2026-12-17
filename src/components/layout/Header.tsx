@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router';
 import { Avatar } from '../../features/auth/Avatar';
 import { useAuth } from '../../features/auth/AuthContext';
 import { NAV_PRIVADA, NAV_PUBLICA, RUTAS } from '../../routes/rutas';
@@ -40,13 +40,17 @@ function AccionesSesion({ movil }: { movil: boolean }) {
   return (
     <>
       {estado.status === 'autenticado' && (
-        <span className="flex items-center gap-2 font-bold text-ink">
+        <Link
+          to={RUTAS.perfil}
+          aria-label={`Mi perfil, @${estado.perfil.username}`}
+          className="inline-flex min-h-11 min-w-0 items-center gap-2 rounded-xl px-2 font-bold text-ink hover:bg-primary-50 hover:text-primary-700 hover:underline"
+        >
           <Avatar
             id={estado.perfil.avatar}
             iniciales={estado.perfil.username.charAt(0).toUpperCase()}
           />
-          <span>@{estado.perfil.username}</span>
-        </span>
+          <span className="truncate">@{estado.perfil.username}</span>
+        </Link>
       )}
       <Button variant="secondary" onClick={() => void salir()}>
         Cerrar sesión
