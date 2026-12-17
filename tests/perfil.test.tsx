@@ -1,7 +1,8 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router';
+import { Header } from '../src/components/layout/Header';
 import { AuthProvider, useAuth } from '../src/features/auth/AuthContext';
 import { RequireAuth } from '../src/features/auth/RequireAuth';
 import { IniciarSesion } from '../src/pages/IniciarSesion';
@@ -73,6 +74,35 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Mi perfil', () => {
+  it.each(['avatar', 'nombre', 'Enter en el menú móvil'])('abre Mi perfil desde el encabezado con %s', async (accion) => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <AuthProvider>
+          <Header />
+          <Routes>
+            <Route path="/" element={null} />
+            <Route path="/perfil" element={<Perfil />} />
+          </Routes>
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    const nombre = { name: 'Mi perfil, @ana_perez' };
+    if (accion === 'Enter en el menú móvil') {
+      await user.click(screen.getByRole('button', { name: 'Menú' }));
+      const menu = screen.getByRole('navigation', { name: 'Principal (móvil)' });
+      const enlace = await within(menu).findByRole('link', nombre);
+      enlace.focus();
+      await user.keyboard('{Enter}');
+      expect(screen.queryByRole('navigation', { name: 'Principal (móvil)' })).toBeNull();
+    } else {
+      const enlace = await screen.findByRole('link', nombre);
+      await user.click(within(enlace).getByText(accion === 'avatar' ? 'A' : '@ana_perez'));
+    }
+    await screen.findByRole('heading', { name: 'Mi perfil' });
+  });
+
   it('carga los datos guardados y muestra un avatar por defecto si está vacío', async () => {
     almacenado.avatar = '';
     montar();
