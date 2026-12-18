@@ -83,7 +83,11 @@ it('carga las salas, permite reintentar un fallo y ofrece crear una sala cuando 
   await screen.findByRole('heading', { name: 'Aún no tienes salas' });
   const crearVacio = screen.getByRole('link', { name: 'Crear mi primera sala' });
   expect(crearVacio.getAttribute('href')).toBe(RUTAS.crearSala);
-  expect(crearVacio.className).toContain('bg-primary-600'); // único botón: principal
+  expect(crearVacio.className).toContain('bg-primary-600'); // único botón principal
+  // Un usuario nuevo encuentra «Unirme a una sala» sin ayuda, junto a «Crear mi primera sala».
+  const unirseVacio = screen.getByRole('link', { name: 'Unirme a una sala' });
+  expect(unirseVacio.getAttribute('href')).toBe(RUTAS.unirseSala);
+  expect(unirseVacio.className).not.toContain('bg-primary-600');
   expect(pedir).toHaveBeenCalledTimes(2);
   expect(pedir).toHaveBeenLastCalledWith('http://api.test/api/rooms', expect.objectContaining({
     headers: expect.objectContaining({ Authorization: 'Bearer token-de-prueba' }),
@@ -146,6 +150,10 @@ it('mantiene la solicitud al reintentar y abre el interior como administrador al
   // Con salas, «Entrar» es el único botón principal; «Crear sala» del encabezado es secundario.
   expect(entrar.className).toContain('bg-primary-600');
   expect(screen.getByRole('link', { name: 'Crear sala' }).className).not.toContain('bg-primary-600');
+  // «Unirme a una sala» está a la vista en el encabezado, con el mismo peso que «Crear sala».
+  const unirse = screen.getByRole('link', { name: 'Unirme a una sala' });
+  expect(unirse.getAttribute('href')).toBe(RUTAS.unirseSala);
+  expect(unirse.className).not.toContain('bg-primary-600');
 });
 
 it('copia el ID de la sala y confirma el resultado en una región de estado', async () => {

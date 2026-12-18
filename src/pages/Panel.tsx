@@ -71,18 +71,28 @@ function PanelSalas({ saludo }: { saludo: string }) {
 
   const vacio = estado.status === 'exito' && salas.length === 0;
   // Un solo botón principal por pantalla: con salas, «Entrar» (en cada tarjeta) es el principal
-  // y «Crear sala» del encabezado es secundario; sin salas, «Crear mi primera sala» es el único.
+  // y «Unirme a una sala» y «Crear sala» del encabezado son secundarios, a la vista y con el mismo peso;
+  // sin salas, «Crear mi primera sala» es el principal y «Unirme a una sala» va a su lado (usuario nuevo).
   const accionCrear = (variant: 'primary' | 'secondary', texto: string) => (
     <ButtonLink to={RUTAS.crearSala} variant={variant}>
       <Icon name="plus" />
       {texto}
     </ButtonLink>
   );
+  const accionUnirse = (
+    <ButtonLink to={RUTAS.unirseSala} variant="secondary">
+      <Icon name="door" />
+      Unirme a una sala
+    </ButtonLink>
+  );
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
       {saludo && <p className="mb-1 text-lg text-muted">Hola, {saludo}</p>}
-      <PageHeader title="Mis salas" actions={vacio ? undefined : accionCrear('secondary', 'Crear sala')} />
+      <PageHeader
+        title="Mis salas"
+        actions={vacio ? undefined : <>{accionUnirse}{accionCrear('secondary', 'Crear sala')}</>}
+      />
 
       <div role="status" className={mostrarBienvenida || salaCerrada ? 'mb-6' : undefined}>
         {mostrarBienvenida && (
@@ -125,8 +135,14 @@ function PanelSalas({ saludo }: { saludo: string }) {
             <Icon name="home" className="size-8" />
           </span>
           <h2 className="text-xl font-bold">Aún no tienes salas</h2>
-          <p className="max-w-md text-muted">Crea tu primera sala para organizar tu grupo de estudio.</p>
-          {accionCrear('primary', 'Crear mi primera sala')}
+          <p className="max-w-md text-muted">
+            Crea tu primera sala para organizar tu grupo de estudio, o únete a la de alguien más con su ID.
+          </p>
+          <div className="flex flex-wrap justify-center gap-3">
+            {accionCrear('primary', 'Crear mi primera sala')}
+            {accionUnirse}
+          </div>
+
         </Card>
       ) : (
         <ul role="list" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

@@ -68,7 +68,7 @@ export function Inicio() {
               )}
               <ButtonLink to={RUTAS.unirseSala} variant="secondary">
                 <Icon name="door" />
-                Unirme con el ID de una sala
+                Unirme a una sala
               </ButtonLink>
             </div>
           </div>
