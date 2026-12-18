@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type HTMLAttributes } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type HTMLAttributes } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { Alert } from '../components/ui/Alert';
 import { Button, ButtonLink } from '../components/ui/Button';
@@ -17,6 +17,7 @@ import { EstadoConexion } from '../features/tiempo-real/EstadoConexion';
 import { useSalaEnVivo } from '../features/tiempo-real/useSalaEnVivo';
 import { ControlesLlamada, SalaVideo } from '../features/video/SalaVideo';
 import { useLlamada } from '../features/video/useLlamada';
+import { useAltoBarraFija } from '../hooks/useAltoBarraFija';
 import { useEsComputador } from '../hooks/useEsComputador';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { RUTAS, rutaEditarSala } from '../routes/rutas';
@@ -51,6 +52,8 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
   // Celular: pestañas Video · Chat · Participantes; computador: video y chat lado a lado (sin pestañas).
   const esComputador = useEsComputador();
   const pestanas = !esComputador && llamada.dentro;
+  // Alto real de la barra fija de abajo (0 si no está fija): el contenido deja ese espacio libre al final.
+  const [altoBarra, referenciaBarra] = useAltoBarraFija();
   const [pestana, setPestana] = useState<Pestana>('video');
   const base = useId();
   // Quien entra solo con el chat empieza en la pestaña Chat.
@@ -110,9 +113,11 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
 
   return (
     <div
-      // Con la barra fija de micrófono y cámara (celular) se deja espacio abajo, también para los avisos.
-      // En celular horizontal (pantalla baja) esa barra va en el flujo de la página: no hace falta el espacio.
-      className={`mx-auto ${llamada.dentro ? 'max-w-[99rem]' : 'max-w-6xl'} px-4 sm:px-6 ${pestanas ? 'pb-40 corto:pb-10 [--alto-barra-inferior:7.5rem] corto:[--alto-barra-inferior:0px]' : 'pb-10'} ${llamada.dentro ? 'lg:pt-6' : 'lg:py-14'}`}
+      // Con la barra fija de micrófono y cámara (celular) se deja abajo, además del margen, el alto que mide
+      // esa barra, así no tapa el video ni el campo del chat; los avisos flotantes también la esquivan.
+      // En celular horizontal (pantalla baja) la barra va en el flujo de la página: se mide 0 y no sobra espacio.
+      className={`mx-auto ${llamada.dentro ? 'max-w-[99rem]' : 'max-w-6xl'} px-4 pb-[calc(var(--alto-barra-inferior)+2.5rem)] sm:px-6 ${llamada.dentro ? 'lg:pt-6' : 'lg:py-14'}`}
+      style={{ '--alto-barra-inferior': `${altoBarra}px` } as CSSProperties}
     >
       {/* Celular: «Salir de la sala» siempre a la vista, fijo debajo del encabezado al hacer scroll (#35). */}
       <div className="sticky top-16 z-20 corto:static -mx-4 mb-4 border-b border-line bg-canvas/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:hidden">
@@ -203,8 +208,8 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
           {!eligiendo && (
             <div
               {...panel('chat')}
-              // Celular: cabe entre las pestañas y la barra fija de abajo, con el campo de escribir a la vista.
-              className="h-[max(18rem,calc(100dvh-27rem))] lg:sticky lg:top-20 lg:h-[max(24rem,calc(100dvh-12rem))]"
+              // Celular: cabe entre las pestañas y la barra fija de abajo (se resta su alto real), con el campo de escribir a la vista.
+              className="h-[max(18rem,calc(100dvh-19.5rem-var(--alto-barra-inferior)))] lg:sticky lg:top-20 lg:h-[max(24rem,calc(100dvh-12rem))]"
             >
               <Chat
                 llenar
@@ -223,7 +228,7 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
       {/* Celular: Silenciar y Apagar cámara siempre a la vista, fijos abajo (prototipo M-04 a M-12).
           En horizontal (pantalla baja) no van fijos: ocuparían casi toda la altura y taparían el video. */}
       {estado.fase === 'lista' && pestanas && (
-        <div className="fixed inset-x-0 bottom-0 z-30 corto:static corto:mt-4 border-t border-line bg-surface/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+        <div ref={referenciaBarra} className="fixed inset-x-0 bottom-0 z-30 corto:static corto:mt-4 border-t border-line bg-surface/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
           <ControlesLlamada llamada={llamada} />
         </div>
       )}
