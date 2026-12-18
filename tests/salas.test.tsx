@@ -135,7 +135,7 @@ it('mantiene la solicitud al reintentar y abre el interior como administrador al
   expect(avisoCreada).toBeTruthy();
   const confirmacion = within(avisoCreada!);
   expect(confirmacion.getByText('Sala creada')).toBeTruthy();
-  expect(confirmacion.getByText('Comparte el ID para que tu grupo pueda entrar.')).toBeTruthy();
+  expect(confirmacion.getByText('Comparte el ID de la sala para que tu grupo pueda entrar.')).toBeTruthy();
   await entrarSoloConChat();
   expect(screen.getByText('Administrador')).toBeTruthy();
   expect(screen.getByText(sala.id, { selector: '.select-all' })).toBeTruthy();
@@ -164,20 +164,20 @@ it('copia el ID de la sala y confirma el resultado en una región de estado', as
   pedir.mockResolvedValueOnce(respuesta([sala]));
   montar();
 
-  const boton = await screen.findByRole('button', { name: 'Copiar ID de Álgebra' });
+  const boton = await screen.findByRole('button', { name: 'Copiar ID de la sala «Álgebra»' });
   const tarjeta = screen.getByRole('listitem');
   const alerta = within(within(tarjeta).getByRole('alert'));
   fireEvent.click(boton);
-  const confirmacion = within((await screen.findByText('ID copiado')).closest<HTMLElement>('[role="status"]')!);
-  expect(confirmacion.getByText(`Copiaste el ID ${sala.id}. Compártelo con tu grupo para invitarlos.`)).toBeTruthy();
+  const confirmacion = within((await screen.findByText('ID de la sala copiado')).closest<HTMLElement>('[role="status"]')!);
+  expect(confirmacion.getByText(`Copiaste el ID de la sala ${sala.id}. Compártelo con tu grupo para invitarlos.`)).toBeTruthy();
   expect(escribir).toHaveBeenCalledWith(sala.id);
   fireEvent.click(boton);
-  await alerta.findByText('No pudimos copiar el ID');
-  expect(alerta.getByText('Vuelve a pulsar «Copiar ID» o selecciona el ID y cópialo manualmente.')).toBeTruthy();
-  expect(screen.queryByText('ID copiado')).toBeNull();
+  await alerta.findByText('No pudimos copiar el ID de la sala');
+  expect(alerta.getByText('Vuelve a pulsar «Copiar ID de la sala» o selecciona el ID de la sala y cópialo manualmente.')).toBeTruthy();
+  expect(screen.queryByText('ID de la sala copiado')).toBeNull();
 });
 
-it('dentro de la sala, «Copiar ID» confirma con el mismo aviso que en Mis salas (#40)', async () => {
+it('dentro de la sala, «Copiar ID de la sala» confirma con el mismo aviso que en Mis salas (#40)', async () => {
   const portapapeles = Object.create(navigator);
   const escribir = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Sin permiso'));
   Object.defineProperty(portapapeles, 'clipboard', { value: { writeText: escribir } });
@@ -185,15 +185,15 @@ it('dentro de la sala, «Copiar ID» confirma con el mismo aviso que en Mis sala
   montar(rutaSala(sala.id));
   await entrarSoloConChat();
 
-  const boton = await screen.findByRole('button', { name: 'Copiar ID de Álgebra' });
+  const boton = await screen.findByRole('button', { name: 'Copiar ID de la sala «Álgebra»' });
   fireEvent.click(boton);
-  const confirmacion = within((await screen.findByText('ID copiado')).closest<HTMLElement>('[role="status"]')!);
-  expect(confirmacion.getByText(`Copiaste el ID ${sala.id}. Compártelo con tu grupo para invitarlos.`)).toBeTruthy();
+  const confirmacion = within((await screen.findByText('ID de la sala copiado')).closest<HTMLElement>('[role="status"]')!);
+  expect(confirmacion.getByText(`Copiaste el ID de la sala ${sala.id}. Compártelo con tu grupo para invitarlos.`)).toBeTruthy();
   expect(escribir).toHaveBeenCalledWith(sala.id);
   fireEvent.click(boton);
-  await screen.findByText('No pudimos copiar el ID');
-  expect(screen.getByText('Vuelve a pulsar «Copiar ID» o selecciona el ID y cópialo manualmente.')).toBeTruthy();
-  expect(screen.queryByText('ID copiado')).toBeNull();
+  await screen.findByText('No pudimos copiar el ID de la sala');
+  expect(screen.getByText('Vuelve a pulsar «Copiar ID de la sala» o selecciona el ID de la sala y cópialo manualmente.')).toBeTruthy();
+  expect(screen.queryByText('ID de la sala copiado')).toBeNull();
 });
 
 it('cada sala del panel ofrece «Editar nombre» y lleva a la pantalla de edición', async () => {
@@ -252,6 +252,20 @@ it('«Editar nombre» abierto desde la sala vuelve a la sala al cancelar y al gu
   await entrarSoloConChat();
   expect(screen.getByRole('heading', { name: 'Datos de la sala' })).toBeTruthy(); // estamos dentro de la sala
   expect(screen.queryByRole('textbox', { name: /Nombre de la sala/ })).toBeNull();
+});
+
+it('en computador la lista de participantes está sobre el chat, sin bajar, y «Datos de la sala» queda aparte', async () => {
+  pedir.mockResolvedValueOnce(respuesta(sala));
+  montar(rutaSala(sala.id));
+  await entrarSoloConChat();
+  const lista = (await screen.findByRole('heading', { name: /^Participantes/ })).closest('section')!;
+  const chat = screen.getByRole('heading', { name: 'Chat' }).closest('section')!;
+  // Misma columna que el chat y antes que él.
+  expect(lista.parentElement!.parentElement).toBe(chat.parentElement!.parentElement);
+  expect(lista.compareDocumentPosition(chat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  // Ya no está debajo del video con los datos de la sala.
+  expect(screen.getByRole('complementary', { name: 'Información de la sala' }).contains(lista)).toBe(false);
+  expect(screen.getByRole('heading', { name: 'Datos de la sala' })).toBeTruthy();
 });
 
 it('valida el nombre antes de enviarlo y no envía el mismo nombre', async () => {

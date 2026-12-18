@@ -90,6 +90,9 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
     }
   }, [estado.fase, navigate]);
 
+  const lista = estado.fase === 'lista' && (
+    <Participantes presentes={presentes} miUid={miUid} anfitrionUid={estado.sala.anfitrionUid} medios={mediosPorUid} hablando={hablandoPorUid} />
+  );
   const esAnfitrion = estado.fase === 'lista' && estado.sala.rol === 'administrador';
   const acciones = (
     <>
@@ -129,12 +132,12 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
       <PageHeader title={titulo} actions={acciones} compacto={llamada.dentro} />
 
       {estado.fase === 'lista' && <EstadoConexion conexion={conexion} onReintentar={reconectar} />}
-      {/* Un solo aviso a la vez: el de «ID copiado» reemplaza al de «Sala creada» o «Nombre actualizado». */}
+      {/* Un solo aviso a la vez: el de «ID de la sala copiado» reemplaza al de «Sala creada» o «Nombre actualizado». */}
       <AvisoExitoSala
         aviso={copia.id ? avisoIdCopiado(copia.id)
           : copia.version > 0 || estado.fase !== 'lista' ? undefined
             : conEntrada(
-              state?.salaCreada === id ? { titulo: 'Sala creada', mensaje: 'Comparte el ID para que tu grupo pueda entrar.' }
+              state?.salaCreada === id ? { titulo: 'Sala creada', mensaje: 'Comparte el ID de la sala para que tu grupo pueda entrar.' }
                 : typeof state?.salaRenombrada === 'string' ? avisoNombreActualizado(state.salaRenombrada)
                   : undefined,
               llamada.entradaDirecta,
@@ -156,12 +159,12 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
             title="No encontramos esta sala"
             actions={(
               <>
-                <ButtonLink to={RUTAS.unirseSala}>Probar con otro ID</ButtonLink>
+                <ButtonLink to={RUTAS.unirseSala}>Probar con otro ID de la sala</ButtonLink>
                 <ButtonLink variant="secondary" to={RUTAS.panel}>Volver a Mis salas</ButtonLink>
               </>
             )}
           >
-            Revisa el enlace o pídele el ID al anfitrión. Puede que la sala ya no exista.
+            Revisa el enlace o pídele el ID de la sala al anfitrión. Puede que la sala ya no exista.
           </Alert>
         ) : (
           <Alert
@@ -184,7 +187,7 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
       </div>
 
       {estado.fase === 'lista' && pestanas && (
-        <PestanasSala base={base} actual={pestana} onCambiar={setPestana} noLeidos={noLeidos} />
+        <PestanasSala base={base} actual={pestana} onCambiar={setPestana} noLeidos={noLeidos} totalParticipantes={presentes.length} />
       )}
 
       {estado.fase === 'lista' && (
@@ -198,28 +201,35 @@ function InteriorSala({ id, miUid }: { id: string; miUid: string }) {
             </div>
             {!eligiendo && (
               <aside aria-label="Información de la sala" {...panel('participantes')}>
+                {/* Computador: la lista va sobre el chat (a la vista, sin bajar); aquí queda solo «Datos de la sala».
+                    Celular: la lista y los datos son la pestaña «Participantes». */}
                 <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                  <Participantes presentes={presentes} miUid={miUid} anfitrionUid={estado.sala.anfitrionUid} medios={mediosPorUid} hablando={hablandoPorUid} />
+                  {!esComputador && lista}
                   <DatosSala sala={estado.sala} notificarCopia={notificarCopia} />
                 </div>
               </aside>
             )}
           </div>
           {!eligiendo && (
-            <div
-              {...panel('chat')}
-              // Celular: cabe entre las pestañas y la barra fija de abajo (se resta su alto real), con el campo de escribir a la vista.
-              className="h-[max(18rem,calc(100dvh-19.5rem-var(--alto-barra-inferior)))] lg:sticky lg:top-20 lg:h-[max(24rem,calc(100dvh-12rem))]"
-            >
-              <Chat
-                llenar
-                mensajes={mensajes}
-                miUid={miUid}
-                conectado={conexion.estado === 'conectado'}
-                enviar={enviar}
-                anteriores={anteriores}
-                onCargarAnteriores={() => void cargarAnteriores()}
-              />
+            // Computador: columna fija con la altura de la pantalla; la lista de participantes arriba y el chat debajo
+            // ocupando el resto. El chat conserva su lugar al cambiar de tamaño (no se pierde lo que se está escribiendo).
+            <div className="lg:sticky lg:top-20 lg:flex lg:h-[max(24rem,calc(100dvh-12rem))] lg:flex-col lg:gap-4">
+              {esComputador && <div className="max-h-[min(40%,14rem)] shrink-0 overflow-y-auto">{lista}</div>}
+              <div
+                {...panel('chat')}
+                // Celular: cabe entre las pestañas y la barra fija de abajo (se resta su alto real), con el campo de escribir a la vista.
+                className="h-[max(18rem,calc(100dvh-19.5rem-var(--alto-barra-inferior)))] lg:h-auto lg:min-h-0 lg:flex-1"
+              >
+                <Chat
+                  llenar
+                  mensajes={mensajes}
+                  miUid={miUid}
+                  conectado={conexion.estado === 'conectado'}
+                  enviar={enviar}
+                  anteriores={anteriores}
+                  onCargarAnteriores={() => void cargarAnteriores()}
+                />
+              </div>
             </div>
           )}
         </div>
@@ -280,8 +290,8 @@ function DatosSala({ sala, notificarCopia }: { sala: SalaEnVivo; notificarCopia:
           <dt className="font-bold text-ink">ID de la sala</dt>
           <dd className="flex flex-wrap items-center gap-3">
             <code className="wrap-anywhere select-all">{sala.id}</code>
-            <Button variant="secondary" size="sm" onClick={() => void copiarId()} aria-label={`Copiar ID de ${sala.nombre}`}>
-              Copiar ID
+            <Button variant="secondary" size="sm" onClick={() => void copiarId()} aria-label={`Copiar ID de la sala «${sala.nombre}»`}>
+              Copiar ID de la sala
             </Button>
           </dd>
         </div>
@@ -293,8 +303,8 @@ function DatosSala({ sala, notificarCopia }: { sala: SalaEnVivo; notificarCopia:
       {/* Mismo error que en la tarjeta de Mis salas (#40). */}
       <div role="alert" aria-atomic="true" className="mt-4 empty:mt-0">
         {errorCopia && (
-          <Alert tone="danger" title="No pudimos copiar el ID">
-            Vuelve a pulsar «Copiar ID» o selecciona el ID y cópialo manualmente.
+          <Alert tone="danger" title="No pudimos copiar el ID de la sala">
+            Vuelve a pulsar «Copiar ID de la sala» o selecciona el ID de la sala y cópialo manualmente.
           </Alert>
         )}
       </div>

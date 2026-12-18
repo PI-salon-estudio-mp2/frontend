@@ -136,7 +136,7 @@ function PanelSalas({ saludo }: { saludo: string }) {
           </span>
           <h2 className="text-xl font-bold">Aún no tienes salas</h2>
           <p className="max-w-md text-muted">
-            Crea tu primera sala para organizar tu grupo de estudio, o únete a la de alguien más con su ID.
+            Crea tu primera sala para organizar tu grupo de estudio, o únete a la de alguien más con el ID de la sala.
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             {accionCrear('primary', 'Crear mi primera sala')}

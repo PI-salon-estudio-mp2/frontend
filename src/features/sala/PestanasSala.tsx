@@ -37,6 +37,8 @@ interface PestanasSalaProps {
   actual: Pestana;
   onCambiar: (p: Pestana) => void;
   noLeidos: number;
+  /** Cuántas personas hay conectadas: se ve en la pestaña «Participantes (3)» para que la lista se encuentre. */
+  totalParticipantes?: number;
 }
 
 /**
@@ -44,7 +46,7 @@ interface PestanasSalaProps {
  * pestaña activa) y con las flechas, Inicio y Fin. «Chat (2)» avisa los mensajes que llegaron
  * mientras se veía otra pestaña.
  */
-export function PestanasSala({ base, actual, onCambiar, noLeidos }: PestanasSalaProps) {
+export function PestanasSala({ base, actual, onCambiar, noLeidos, totalParticipantes }: PestanasSalaProps) {
   const botones = useRef(new Map<Pestana, HTMLButtonElement>());
 
   function alTeclear(e: KeyboardEvent<HTMLButtonElement>) {
@@ -80,6 +82,7 @@ export function PestanasSala({ base, actual, onCambiar, noLeidos }: PestanasSala
             }`}
           >
             {texto}
+            {id === 'participantes' && totalParticipantes !== undefined && totalParticipantes > 0 && ` (${totalParticipantes})`}
             {id === 'chat' && noLeidos > 0 && !activa && (
               <>
                 <span aria-hidden="true" className="text-primary-700">({noLeidos})</span>

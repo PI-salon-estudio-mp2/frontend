@@ -97,10 +97,10 @@ export function normalizarIdSala(valor: string): string {
 export function errorIdSala(id: string): string | undefined {
   if (!id) return 'Escribe el ID de la sala.';
   if (id.length !== LARGO_ID_SALA) {
-    return `El ID tiene ${LARGO_ID_SALA} caracteres (letras y números), por ejemplo K7P2QX9M. Revisa que esté completo.`;
+    return `El ID de la sala tiene ${LARGO_ID_SALA} caracteres (letras y números), por ejemplo K7P2QX9M. Revisa que esté completo.`;
   }
   if (!ID_REGEX.test(id)) {
-    return 'El ID solo tiene letras y números, sin 0, O, 1, I ni L. Revisa que lo hayas copiado bien.';
+    return 'El ID de la sala solo tiene letras y números, sin 0, O, 1, I ni L. Revisa que lo hayas copiado bien.';
   }
   return undefined;
 }
@@ -163,7 +163,7 @@ export function mezclarMensajes(actuales: Mensaje[], nuevos: Mensaje[]): Mensaje
 
 /** Mensajes en español para los códigos de error del servidor de tiempo real. */
 export const MENSAJES_TIEMPO_REAL: Record<string, string> = {
-  ROOM_NOT_FOUND: 'No encontramos una sala con ese ID. Revísalo e inténtalo de nuevo.',
+  ROOM_NOT_FOUND: 'No encontramos esa sala. Revisa el ID de la sala e inténtalo de nuevo.',
   VALIDATION_ERROR: 'Revisa los datos e inténtalo de nuevo.',
   NOT_IN_ROOM: 'Primero tienes que entrar a la sala.',
   UNAUTHORIZED: 'Tu sesión no es válida o expiró. Inicia sesión de nuevo.',

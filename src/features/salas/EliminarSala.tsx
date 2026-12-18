@@ -94,7 +94,7 @@ export function EliminarSala({ sala, onEliminada, size = 'sm' }: EliminarSalaPro
           <ul className="list-disc space-y-2 pl-6">
             <li>Se borrarán la sala y todos sus mensajes.</li>
             <li>Quienes estén dentro recibirán un aviso y volverán a su panel.</li>
-            <li>El ID <code className="font-bold">{sala.id}</code> dejará de funcionar.</li>
+            <li>El ID de la sala <code className="font-bold">{sala.id}</code> dejará de funcionar.</li>
           </ul>
           <p className="font-bold text-danger-700">Esta acción no se puede deshacer.</p>
         </div>
