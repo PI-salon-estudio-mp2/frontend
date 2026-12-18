@@ -75,7 +75,7 @@ export function UnirseSala() {
     <div className="mx-auto max-w-2xl px-4 py-10 sm:px-6 sm:py-14">
       <PageHeader
         title="Unirme a una sala"
-        description="Escribe el ID que te compartió el anfitrión de la sala."
+        description="Escribe el ID de la sala que te compartió el anfitrión."
       />
       {buscando && <EstadoConexion conexion={conexion} onReintentar={reconectar} />}
       <Card>

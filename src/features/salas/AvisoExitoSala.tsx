@@ -8,9 +8,9 @@ export function avisoNombreActualizado(nombre: string) {
   return { titulo: 'Nombre actualizado', mensaje: `La sala ahora se llama «${nombre}».` };
 }
 
-/** Mismo aviso al copiar el ID en Mis salas y dentro de la sala (#40). */
+/** Mismo aviso al copiar el ID de la sala en Mis salas y dentro de la sala (#40). */
 export function avisoIdCopiado(id: string) {
-  return { titulo: 'ID copiado', mensaje: `Copiaste el ID ${id}. Compártelo con tu grupo para invitarlos.` };
+  return { titulo: 'ID de la sala copiado', mensaje: `Copiaste el ID de la sala ${id}. Compártelo con tu grupo para invitarlos.` };
 }
 const estiloAviso = { '--duracion-aviso': `${DURACION_AVISO_MS}ms` } as CSSProperties;
 

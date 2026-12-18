@@ -157,7 +157,7 @@ function FormularioPerfil({ perfil }: { perfil: PerfilGuardado }) {
                 value={datos.apellidos} error={errores.apellidos} onChange={(e) => cambiar('apellidos', e.target.value)} />
             </div>
             <TextField id="username" name="username" label="Nombre de usuario" autoComplete="username"
-              autoCapitalize="none" spellCheck={false} obligatorio hint={AYUDA_USERNAME} nota={notaUsername(datos.username)}
+              autoCapitalize="none" spellCheck={false} obligatorio ayuda={AYUDA_USERNAME} nota={notaUsername(datos.username)}
               value={datos.username} error={errores.username} onChange={(e) => cambiar('username', e.target.value)} />
             <TextField id="correo" name="email" label="Correo electrónico" type="email" autoComplete="email"
               inputMode="email" autoCapitalize="none" spellCheck={false} obligatorio

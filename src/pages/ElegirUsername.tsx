@@ -136,7 +136,7 @@ export function ElegirUsername() {
             id="username"
             name="username"
             label="Nombre de usuario"
-            hint={AYUDA_USERNAME}
+            ayuda={AYUDA_USERNAME}
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}

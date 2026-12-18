@@ -110,3 +110,32 @@ describe('Cancelación del registro con Google', () => {
     expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeTruthy();
   });
 });
+
+describe('Regla del nombre de usuario', () => {
+  const REGLA = '3 a 20 caracteres: letras sin tildes, números o guion bajo (_). Sin espacios.';
+
+  /** La regla se ve debajo del campo, antes de escribir, y el lector de pantalla la lee con el campo. */
+  function comprobarReglaVisible() {
+    const campo = screen.getByRole('textbox', { name: /Nombre de usuario/ }) as HTMLInputElement;
+    expect(campo.value).toBe('');
+    const regla = screen.getByText(REGLA);
+    expect(campo.getAttribute('aria-describedby')?.split(' ')).toContain(regla.id);
+    // Va después del campo, no antes (donde pasaba desapercibida).
+    expect(campo.compareDocumentPosition(regla) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    return campo;
+  }
+
+  it('se muestra en el registro antes de escribir', () => {
+    montar();
+    comprobarReglaVisible();
+  });
+
+  it('se muestra al elegir el nombre de usuario con Google y no desaparece al fallar', async () => {
+    await iniciarRegistroGoogle();
+    const campo = comprobarReglaVisible();
+    fireEvent.change(campo, { target: { value: 'a b' } });
+    fireEvent.submit(campo.closest('form')!);
+    await screen.findAllByText(/Nombre de usuario no válido/);
+    expect(screen.getAllByText(REGLA).length).toBeGreaterThan(0);
+  });
+});

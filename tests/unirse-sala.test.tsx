@@ -45,7 +45,7 @@ it('explica el formato si el ID está incompleto o tiene caracteres que no exist
   montar();
   fireEvent.change(campo(), { target: { value: 'K7P2' } });
   entrar();
-  expect(screen.getAllByText(/El ID tiene 8 caracteres/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/El ID de la sala tiene 8 caracteres/).length).toBeGreaterThan(0);
   fireEvent.change(campo(), { target: { value: 'K7P2QX0M' } });
   entrar();
   expect(screen.getAllByText(/sin 0, O, 1, I ni L/).length).toBeGreaterThan(0);
@@ -65,11 +65,11 @@ it('recorta los espacios, pasa a mayúsculas y entra a la sala', async () => {
 });
 
 it('muestra que la sala no existe sin salir de la pantalla', async () => {
-  unirse.mockResolvedValue({ ok: false, error: { code: 'ROOM_NOT_FOUND', message: 'No encontramos una sala con ese ID. Revísalo e inténtalo de nuevo.' } });
+  unirse.mockResolvedValue({ ok: false, error: { code: 'ROOM_NOT_FOUND', message: 'No encontramos esa sala. Revisa el ID de la sala e inténtalo de nuevo.' } });
   montar();
   fireEvent.change(campo(), { target: { value: 'ZZZZZZZZ' } });
   entrar();
-  await waitFor(() => expect(screen.getAllByText(/No encontramos una sala con ese ID/).length).toBeGreaterThan(0));
+  await waitFor(() => expect(screen.getAllByText(/No encontramos esa sala\. Revisa el ID de la sala/).length).toBeGreaterThan(0));
   expect(campo().getAttribute('aria-invalid')).toBe('true');
 });
 

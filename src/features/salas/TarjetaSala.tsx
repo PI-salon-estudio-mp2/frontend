@@ -43,8 +43,8 @@ export function TarjetaSala({ sala, notificarCopia, onEliminada }: {
         <ButtonLink to={rutaSala(sala.id)} size="sm" aria-label={`Entrar a ${sala.nombre}`}>
           Entrar
         </ButtonLink>
-        <Button variant="secondary" size="sm" onClick={() => void copiarId()} aria-label={`Copiar ID de ${sala.nombre}`}>
-          Copiar ID
+        <Button variant="secondary" size="sm" onClick={() => void copiarId()} aria-label={`Copiar ID de la sala «${sala.nombre}»`}>
+          Copiar ID de la sala
         </Button>
         <ButtonLink to={rutaEditarSala(sala.id)} variant="secondary" size="sm" aria-label={`Editar nombre de ${sala.nombre}`}>
           Editar nombre
@@ -53,8 +53,8 @@ export function TarjetaSala({ sala, notificarCopia, onEliminada }: {
       </div>
       <div role="alert" aria-atomic="true">
         {errorCopia && (
-          <Alert tone="danger" title="No pudimos copiar el ID">
-            Vuelve a pulsar «Copiar ID» o selecciona el ID y cópialo manualmente.
+          <Alert tone="danger" title="No pudimos copiar el ID de la sala">
+            Vuelve a pulsar «Copiar ID de la sala» o selecciona el ID de la sala y cópialo manualmente.
           </Alert>
         )}
       </div>

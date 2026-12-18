@@ -6,6 +6,8 @@ export interface TextFieldProps
   id: string;
   label: string;
   hint?: string;
+  /** Regla del campo, siempre visible debajo de él y antes de escribir (por ejemplo, el formato del nombre de usuario). */
+  ayuda?: string;
   /** Texto de apoyo debajo del campo (por ejemplo, cómo se guardará lo escrito). */
   nota?: string;
   error?: string;
@@ -20,6 +22,7 @@ export function TextField({
   id,
   label,
   hint,
+  ayuda,
   nota,
   error,
   accionError,
@@ -28,9 +31,10 @@ export function TextField({
   ...rest
 }: TextFieldProps) {
   const hintId = hint ? `${id}-hint` : undefined;
+  const ayudaId = ayuda ? `${id}-ayuda` : undefined;
   const notaId = nota ? `${id}-nota` : undefined;
   const errorId = error ? `${id}-error` : undefined;
-  const describedBy = [hintId, notaId, errorId].filter(Boolean).join(' ') || undefined;
+  const describedBy = [hintId, ayudaId, notaId, errorId].filter(Boolean).join(' ') || undefined;
 
   return (
     <div>
@@ -56,6 +60,11 @@ export function TextField({
         />
         {adornment && <div className="absolute inset-y-0 right-1 flex items-center">{adornment}</div>}
       </div>
+      {ayuda && (
+        <p id={ayudaId} className="mt-1.5 text-sm text-muted">
+          {ayuda}
+        </p>
+      )}
       {nota && (
         <p id={notaId} className="mt-1.5 text-sm text-muted">
           {nota}

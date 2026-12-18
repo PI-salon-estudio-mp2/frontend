@@ -159,6 +159,11 @@ describe('pestañas de la sala en celular', () => {
     fireEvent.click(within(lista).getByRole('tab', { name: 'Participantes' }));
     expect(cambiar).toHaveBeenCalledWith('participantes');
   });
+
+  it('«Participantes» dice cuántas personas hay conectadas para que la lista se encuentre', () => {
+    render(<PestanasSala base="s" actual="video" onCambiar={vi.fn()} noLeidos={0} totalParticipantes={3} />);
+    expect(screen.getByRole('tab', { name: 'Participantes (3)' })).toBeTruthy();
+  });
 });
 
 

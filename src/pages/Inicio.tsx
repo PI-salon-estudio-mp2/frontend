@@ -9,7 +9,7 @@ const FUNCIONES: { icono: IconName; titulo: string; texto: string }[] = [
   {
     icono: 'lock',
     titulo: 'Salas privadas',
-    texto: 'Crea tu sala, comparte su ID y estudia solo con quien invites.',
+    texto: 'Crea tu sala, comparte el ID de la sala y estudia solo con quien invites.',
   },
   {
     icono: 'chat',
@@ -68,7 +68,7 @@ export function Inicio() {
               )}
               <ButtonLink to={RUTAS.unirseSala} variant="secondary">
                 <Icon name="door" />
-                Unirme con el ID de una sala
+                Unirme a una sala
               </ButtonLink>
             </div>
           </div>

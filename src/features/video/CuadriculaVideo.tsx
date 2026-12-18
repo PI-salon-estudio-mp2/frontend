@@ -66,7 +66,7 @@ const variables = (v: Record<string, string>) => v as CSSProperties;
  * US-09 · Cuadrícula de la llamada según el diseño elegido (diseno.ts). En computador ocupa todo el alto
  * disponible y los recuadros (16:9) son lo más grandes que quepan. Cambiar de diseño solo cambia clases:
  * cada persona conserva su <video>, así no se corta el audio ni la imagen; quien no se ve queda oculto.
- * Con una sola persona invita a compartir el ID.
+ * Con una sola persona invita a compartir el ID de la sala.
  */
 export function CuadriculaVideo({ llamada, yo, sala, miAvatar, notificarCopia }: CuadriculaVideoProps) {
   const { medios, participantes, reintentarPeer, hablando, presentando, presentador } = llamada;
@@ -200,7 +200,7 @@ export function CuadriculaVideo({ llamada, yo, sala, miAvatar, notificarCopia }:
 function SoloTu({ sala, notificarCopia }: { sala: { id: string; nombre: string }; notificarCopia?: (id: string | null) => void }) {
   const [copia, setCopia] = useState<'ok' | 'error'>();
 
-  // Con `notificarCopia` el éxito sale en el mismo aviso «ID copiado» de la sala (#40).
+  // Con `notificarCopia` el éxito sale en el mismo aviso «ID de la sala copiado» (#40).
   async function copiarId() {
     try {
       await navigator.clipboard.writeText(sala.id);
@@ -218,17 +218,17 @@ function SoloTu({ sala, notificarCopia }: { sala: { id: string; nombre: string }
         <Icon name="users" className="size-6 text-primary-700" />
       </span>
       <h3 className="mt-3 text-lg font-bold text-ink">Solo estás tú en la sala</h3>
-      <p className="mt-2 text-muted">Comparte el ID para que tu grupo entre. Cuando alguien entre, lo vas a ver aquí.</p>
+      <p className="mt-2 text-muted">Comparte el ID de la sala para que tu grupo entre. Cuando alguien entre, lo vas a ver aquí.</p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <code className="text-ink select-all">{sala.id}</code>
-        <Button variant="secondary" size="sm" onClick={() => void copiarId()} aria-label={`Copiar ID de ${sala.nombre} para invitar a tu grupo`}>
+        <Button variant="secondary" size="sm" onClick={() => void copiarId()} aria-label={`Copiar ID de la sala «${sala.nombre}» para invitar a tu grupo`}>
           <Icon name="copy" />
-          Copiar ID
+          Copiar ID de la sala
         </Button>
       </div>
       <p role="status" aria-atomic="true" className="mt-2 text-sm font-bold">
-        {copia === 'ok' && <span className="text-success-700">ID copiado. Compártelo con tu grupo.</span>}
-        {copia === 'error' && <span className="text-danger-700">No pudimos copiar el ID. Selecciónalo y cópialo manualmente.</span>}
+        {copia === 'ok' && <span className="text-success-700">ID de la sala copiado. Compártelo con tu grupo.</span>}
+        {copia === 'error' && <span className="text-danger-700">No pudimos copiar el ID de la sala. Selecciónalo y cópialo manualmente.</span>}
       </p>
     </div>
   );

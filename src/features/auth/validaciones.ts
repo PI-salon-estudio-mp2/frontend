@@ -1,6 +1,6 @@
 export const POLITICA_CONTRASENA = 'Mínimo 8 caracteres, con al menos una letra y un número.';
 export const AYUDA_USERNAME =
-  'Entre 3 y 20 caracteres: letras minúsculas, números o guion bajo (_). Sin espacios.';
+  '3 a 20 caracteres: letras sin tildes, números o guion bajo (_). Sin espacios.';
 
 const USERNAME_REGEX = /^[a-z0-9_]{3,20}$/;
 const CORREO_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
